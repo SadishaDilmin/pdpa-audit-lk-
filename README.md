@@ -68,4 +68,4 @@ Only the Personal Data Protection Act is covered. GDPR and app store privacy rul
 
 ## Licence
 
-MIT. The package includes pdf-lib and the Inter and JetBrains Mono fonts. Their licences are in [LICENSES.txt](skills/pdpa-audit-lk/scripts/vendor/LICENSES.txt).
+MIT. The package includes pdf-lib and the Inter, Source Serif 4 and JetBrains Mono fonts. Their licences are in [LICENSES.txt](skills/pdpa-audit-lk/scripts/vendor/LICENSES.txt).

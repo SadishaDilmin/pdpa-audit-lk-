@@ -2,11 +2,12 @@ import { readFileSync } from 'node:fs';
 import { StandardFonts } from '../vendor/pdf-lib.min.mjs';
 
 const FOLDER = new URL('../vendor/fonts/', import.meta.url);
-const FILES = { regular: 'Inter-Regular', bold: 'Inter-SemiBold', mono: 'JetBrainsMono-Regular' };
+const FILES = { regular: 'Inter-Regular', bold: 'Inter-SemiBold', heading: 'SourceSerif4-Regular', mono: 'JetBrainsMono-Regular' };
 const FIRST_CODE = 32;
 const LAST_CODE = 255;
 const NONSYMBOLIC = 32;
 const FIXED_PITCH = 1;
+const SERIF = 2;
 
 // pdf-lib needs a further library to embed font files. These fonts hold only the characters of the
 // Windows-1252 set, so the encoder of a built-in font can be kept and its measurements replaced.
@@ -24,7 +25,7 @@ async function embedFont(document, name, metrics) {
     const descriptor = context.register(context.obj({
       Type: 'FontDescriptor',
       FontName: fontName,
-      Flags: NONSYMBOLIC + (name.includes('Mono') ? FIXED_PITCH : 0),
+      Flags: NONSYMBOLIC + (name.includes('Mono') ? FIXED_PITCH : 0) + (name.includes('Serif') ? SERIF : 0),
       FontBBox: box,
       ItalicAngle: 0,
       Ascent: ascent,

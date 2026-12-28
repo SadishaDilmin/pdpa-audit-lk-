@@ -6,17 +6,18 @@ const MARGIN = { top: 76, bottom: 64, side: 56 };
 const HEADER_Y = PAGE.height - 42;
 const FOOTER_Y = 34;
 const LINE_HEIGHT = 1.45;
+const HEADING_LINE_HEIGHT = 1.2;
 const CELL_PADDING = 7;
 const COLUMN_GAP = 14;
-const HERO = { top: 58, bottom: 40, titleSize: 34, titleLines: 3, gap: 28 };
-const RING = { size: 128, width: 12 };
+const COVER = { top: 44, bottom: 34, titleSize: 44, titleLines: 3, summaryLines: 6, scoreWidth: 148, gap: 40 };
+const MAP = { labelWidth: 146, tile: 22, gap: 3.6, rowGap: 9 };
 // Large type looks loose unless the letters are set closer together.
 const TIGHTEN_FROM = 13;
 const TRACKING = -0.022;
 const HEADINGS = {
-  1: { size: 26, before: 44, after: 12 },
-  2: { size: 14, before: 22, after: 7 },
-  3: { size: 11, before: 12, after: 5 },
+  1: { size: 31, before: 44, after: 12 },
+  2: { size: 17, before: 22, after: 7 },
+  3: { size: 14.5, before: 12, after: 5 },
 };
 const CONTENTS_STYLES = {
   1: { size: 11.5, bold: true, indent: 0, before: 9 },
@@ -25,31 +26,39 @@ const CONTENTS_STYLES = {
 
 export const CONTENT_WIDTH = PAGE.width - MARGIN.side * 2;
 
+export const hex = (value) => rgb(...[16, 8, 0].map((shift) => ((value >> shift) & 255) / 255));
+
+// The same colours as the web page, in assets/report.css.
 export const COLOURS = {
-  text: rgb(0.07, 0.08, 0.11),
-  muted: rgb(0.4, 0.42, 0.48),
-  rule: rgb(0.89, 0.9, 0.92),
-  accent: rgb(0.15, 0.33, 0.87),
-  surface: rgb(0.96, 0.965, 0.975),
-  white: rgb(1, 1, 1),
-  ink: rgb(0.055, 0.07, 0.13),
-  inkMuted: rgb(0.68, 0.72, 0.82),
-  inkTrack: rgb(0.17, 0.2, 0.3),
-  inkPotential: rgb(0.27, 0.35, 0.62),
-  inkAccent: rgb(0.5, 0.66, 1),
-  notice: rgb(1, 0.955, 0.87),
-  noticeEdge: rgb(0.7, 0.4, 0),
+  text: hex(0x14231f),
+  soft: hex(0x42544e),
+  muted: hex(0x5d6e68),
+  rule: hex(0xd6e0da),
+  accent: hex(0x0d6b58),
+  surface: hex(0xeff4f1),
+  attention: hex(0x875700),
+  cover: hex(0x0f3d35),
+  coverText: hex(0xf2f6f1),
+  coverSoft: hex(0xb4cfc5),
+  coverLine: hex(0x2f6157),
+};
+
+// A full tile is a result, a part-filled one is partly met and a dashed outline was not verified.
+const TILES = {
+  gap: { fill: hex(0xea6a41) },
+  partly_met: { edge: hex(0xf2b33d), level: 0.28 },
+  cant_verify: { edge: COLOURS.muted, dashed: true },
+  met: { fill: hex(0x7cc9a4) },
+  not_applicable: { fill: hex(0xdfe7e3), text: COLOURS.muted },
+};
+const COVER_TILES = {
+  ...TILES,
+  partly_met: { ...TILES.partly_met, text: COLOURS.coverText },
+  cant_verify: { edge: hex(0x7fa79a), dashed: true, text: COLOURS.coverText },
+  not_applicable: { fill: COLOURS.coverLine, text: COLOURS.coverText },
 };
 
 const REPLACEMENTS = new Map([['\t', '    '], ['\u00a0', ' '], ['\u2011', '-'], ['\u2192', '->'], ['\u2212', '-']]);
-
-const tint = ({ red, green, blue }, strength) => rgb(...[red, green, blue].map((part) => 1 - (1 - part) * strength));
-
-function getArc(radius, share) {
-  // A full circle has the same start and end, which draws nothing.
-  const angle = Math.min(share, 0.9999) * Math.PI * 2;
-  return `M 0 ${-radius} A ${radius} ${radius} 0 ${share > 0.5 ? 1 : 0} 1 ${radius * Math.sin(angle)} ${-radius * Math.cos(angle)}`;
-}
 
 function findFittingLength(word, width, measure) {
   let fits = 1;
@@ -72,6 +81,8 @@ export class PdfWriter {
     writer.footer = footer;
     writer.bookmarks = [];
     writer.contents = [];
+    writer.links = [];
+    writer.anchors = new Map();
     writer.coverPages = 0;
     writer.insertAt = null;
     writer.replacedCharacters = false;
@@ -114,6 +125,12 @@ export class PdfWriter {
       this.replacedCharacters = true;
       return '?';
     }).join('');
+  }
+
+  getFont({ bold, heading, mono }) {
+    if (mono) return this.fonts.mono;
+    if (heading) return this.fonts.heading;
+    return bold ? this.fonts.bold : this.fonts.regular;
   }
 
   measure(text, font, size) {
@@ -178,13 +195,14 @@ export class PdfWriter {
     this.page.drawLine({ start: { x: MARGIN.side, y: this.y }, end: { x: MARGIN.side + CONTENT_WIDTH, y: this.y }, thickness: 0.6, color: COLOURS.rule });
   }
 
-  text(value, { size = 10, bold = false, mono = false, colour = COLOURS.text, indent = 0, after = 6, keepWith = 0 } = {}) {
+  text(value, { size = 10, bold = false, heading = false, mono = false, colour = COLOURS.text, indent = 0, after = 6, keepWith = 0 } = {}) {
     if (keepWith > 0) this.ensureSpace(keepWith);
-    const font = this.fonts[mono ? 'mono' : bold ? 'bold' : 'regular'];
+    const font = this.getFont({ bold, heading, mono });
+    const lineHeight = size * (heading ? HEADING_LINE_HEIGHT : LINE_HEIGHT);
     for (const line of this.wrap(value, font, size, CONTENT_WIDTH - indent)) {
-      this.ensureSpace(size * LINE_HEIGHT);
+      this.ensureSpace(lineHeight);
       this.drawLine(line, MARGIN.side + indent, { font, size, colour });
-      this.y -= size * LINE_HEIGHT;
+      this.y -= lineHeight;
     }
     this.space(after);
   }
@@ -197,70 +215,102 @@ export class PdfWriter {
     const target = { title: this.clean(value), level, page: this.page, y: this.y + 6 };
     if (level === 1) this.bookmarks.push(target);
     if (level < 3) this.contents.push(target);
-    this.text(value, { size, bold: true, after });
+    this.text(value, { size, heading: true, after });
   }
 
-  // The top of the first page: the kind of document, the product, one line of facts and, if given, a score.
-  cover({ kicker, title, facts, score = null }) {
-    const width = CONTENT_WIDTH - (score ? RING.size + HERO.gap : 0);
-    const titles = this.clamp(title, this.fonts.bold, HERO.titleSize, width, HERO.titleLines);
-    const titleHeight = titles.length * HERO.titleSize * 1.12;
-    const details = facts.flatMap((fact) => this.clamp(fact, this.fonts.regular, 10.5, width, 1));
-    const textHeight = 32 + titleHeight + 14 + details.length * 10.5 * LINE_HEIGHT;
-    const height = HERO.top + Math.max(textHeight, score ? RING.size : 0) + HERO.bottom;
-    this.page.drawRectangle({ x: 0, y: PAGE.height - height, width: PAGE.width, height, color: COLOURS.ink });
-    this.y = PAGE.height - HERO.top;
-    this.drawLine(this.clean(kicker), MARGIN.side, { font: this.fonts.bold, size: 11, colour: COLOURS.inkAccent });
-    this.y -= 32;
+  // The first page opens with a full-width panel: the product, a summary, a score and a map of results.
+  // Only the title and the facts are required.
+  cover({ kicker, title, facts, summary = '', score = null, map = null }) {
+    const width = CONTENT_WIDTH - (score ? COVER.scoreWidth + COVER.gap : 0);
+    const titles = this.clamp(title, this.fonts.heading, COVER.titleSize, width, COVER.titleLines);
+    const summaries = summary ? this.clamp(summary, this.fonts.regular, 10.5, width, COVER.summaryLines) : [];
+    const notes = score ? this.wrap(score.note, this.fonts.regular, 8, COVER.scoreWidth) : [];
+    const titleHeight = titles.length * COVER.titleSize * 1.08;
+    const openingHeight = Math.max(titleHeight + 12 + summaries.length * 10.5 * LINE_HEIGHT, score ? 84 + notes.length * 8 * LINE_HEIGHT : 0);
+    const mapHeight = map ? 50 + map.rows.length * (MAP.tile + MAP.rowGap) + 52 : 0;
+    const height = COVER.top + 46 + openingHeight + mapHeight + (map ? 0 : COVER.bottom);
+    const top = PAGE.height - COVER.top;
+    const right = MARGIN.side + CONTENT_WIDTH;
+    this.page.drawRectangle({ x: 0, y: PAGE.height - height, width: PAGE.width, height, color: COLOURS.cover });
+
+    this.y = top;
+    this.drawLine(this.clean(kicker), MARGIN.side, { font: this.fonts.bold, size: 9.5, colour: COLOURS.coverText });
+    const details = this.clean(facts.join('     '));
+    this.drawLine(details, right - this.measure(details, this.fonts.regular, 9.5), { font: this.fonts.regular, size: 9.5, colour: COLOURS.coverSoft });
+    const openingTop = top - 46;
+    this.y = openingTop;
     for (const line of titles) {
-      this.drawLine(line, MARGIN.side, { font: this.fonts.bold, size: HERO.titleSize, colour: COLOURS.white });
-      this.y -= HERO.titleSize * 1.12;
+      this.drawLine(line, MARGIN.side, { font: this.fonts.heading, size: COVER.titleSize, colour: COLOURS.coverText });
+      this.y -= COVER.titleSize * 1.08;
     }
-    this.y -= 14;
-    this.drawLines(details, MARGIN.side, { font: this.fonts.regular, size: 10.5, colour: COLOURS.inkMuted });
-    if (score) this.drawRing(score, { x: PAGE.width - MARGIN.side - RING.size / 2, y: PAGE.height - HERO.top - (height - HERO.top - HERO.bottom) / 2 });
-    this.y = PAGE.height - height - 26;
+    this.y -= 12;
+    this.drawLines(summaries, MARGIN.side, { font: this.fonts.regular, size: 10.5, colour: COLOURS.coverSoft });
+    if (score) this.drawScore(score, notes, right - COVER.scoreWidth, openingTop);
+    if (map) this.drawMap(map, openingTop - openingHeight - 22);
+    this.y = PAGE.height - height - 16;
   }
 
-  // The lighter part of the ring shows how far the score could rise.
-  drawRing({ value, highest, label }, centre) {
-    const radius = (RING.size - RING.width) / 2;
-    for (const [share, colour] of [[1, COLOURS.inkTrack], [highest / 100, COLOURS.inkPotential], [value / 100, COLOURS.inkAccent]]) {
-      if (share > 0) this.page.drawSvgPath(getArc(radius, share), { ...centre, borderColor: colour, borderWidth: RING.width });
-    }
-    const draw = (text, font, size, offset, colour) => {
-      this.y = centre.y + offset + size;
-      this.drawLine(text, centre.x - this.measure(text, font, size) / 2, { font, size, colour });
-    };
-    draw(String(value), this.fonts.bold, 40, -2, COLOURS.white);
-    label.forEach((line, index) => draw(line, this.fonts.regular, 9, -19 - index * 13, COLOURS.inkMuted));
+  // The lighter part of the scale shows how far the score could rise.
+  drawScore({ label, value, highest }, notes, x, top) {
+    const width = COVER.scoreWidth;
+    this.y = top;
+    this.drawLine(label, x, { font: this.fonts.bold, size: 9.5, colour: COLOURS.coverText });
+    this.y = top - 16;
+    this.drawLine(String(value), x, { font: this.fonts.heading, size: 44, colour: COLOURS.coverText });
+    const valueWidth = this.measure(String(value), this.fonts.heading, 44);
+    this.y = top - 48;
+    this.drawLine('of 100', x + valueWidth + 8, { font: this.fonts.regular, size: 10.5, colour: COLOURS.coverSoft });
+    const bar = { y: top - 74, height: 6 };
+    this.page.drawRectangle({ x, width, ...bar, color: COLOURS.coverLine });
+    for (let step = value; step < highest; step += 2) this.page.drawRectangle({ x: x + (step / 100) * width, width: 0.008 * width, ...bar, color: COLOURS.coverSoft });
+    if (value > 0) this.page.drawRectangle({ x, width: (value / 100) * width, ...bar, color: TILES.partly_met.edge });
+    this.y = top - 82;
+    this.drawLines(notes, x, { font: this.fonts.regular, size: 8, colour: COLOURS.coverSoft });
   }
 
-  // One bar split by count, with a legend below. Parts are { label, count, colour }.
-  breakdown(parts) {
-    const total = parts.reduce((sum, { count }) => sum + count, 0);
-    this.space(8);
-    this.ensureSpace(80);
-    const gap = 3;
-    const shown = parts.filter(({ count }) => count > 0);
-    const available = CONTENT_WIDTH - gap * (shown.length - 1);
+  // Rows are { name, detail, tiles } and tiles are { text, result, anchor }. The key is { result, label, count }.
+  drawMap({ rows, key, note }, top) {
+    this.page.drawLine({ start: { x: MARGIN.side, y: top }, end: { x: MARGIN.side + CONTENT_WIDTH, y: top }, thickness: 0.6, color: COLOURS.coverLine });
+    let y = top - 20;
+    for (const { name, detail, tiles } of rows) {
+      this.y = y;
+      this.drawLine(name, MARGIN.side, { font: this.fonts.bold, size: 9, colour: COLOURS.coverText });
+      this.y = y - 12;
+      this.drawLine(detail, MARGIN.side, { font: this.fonts.regular, size: 8, colour: COLOURS.coverSoft });
+      tiles.forEach(({ text, result, anchor }, index) => {
+        const x = MARGIN.side + MAP.labelWidth + index * (MAP.tile + MAP.gap);
+        this.drawTile(result, { x, y, size: MAP.tile, text, styles: COVER_TILES });
+        this.links.push({ page: this.page, anchor, box: [x, y - MAP.tile, x + MAP.tile, y] });
+      });
+      y -= MAP.tile + MAP.rowGap;
+    }
+    y -= 8;
     let x = MARGIN.side;
-    for (const { count, colour } of shown) {
-      const width = (count / total) * available;
-      this.drawBox({ x, width, height: 12, radius: 4, colour });
-      x += width + gap;
+    for (const { count, label, result } of key) {
+      this.drawTile(result, { x, y, size: 9, styles: COVER_TILES });
+      this.y = y;
+      this.drawLine(String(count), x + 15, { font: this.fonts.bold, size: 9, colour: COLOURS.coverText });
+      x += 15 + this.measure(String(count), this.fonts.bold, 9) + 4;
+      this.drawLine(label, x, { font: this.fonts.regular, size: 9, colour: COLOURS.coverText });
+      x += this.measure(label, this.fonts.regular, 9) + 20;
     }
-    const top = this.y - 24;
-    const column = CONTENT_WIDTH / parts.length;
-    parts.forEach(({ label, count, colour }, index) => {
-      const left = MARGIN.side + index * column;
-      this.y = top;
-      this.drawLine(String(count), left, { font: this.fonts.bold, size: 22, colour: count > 0 ? colour : COLOURS.muted });
-      this.y = top - 29;
-      this.drawLine(label, left, { font: this.fonts.regular, size: 9.5, colour: COLOURS.muted });
-    });
-    this.y = top - 44;
-    this.space(22);
+    this.y = y - 21;
+    this.drawLine(note, MARGIN.side, { font: this.fonts.regular, size: 8, colour: COLOURS.coverSoft });
+  }
+
+  drawTile(result, { x, y, size, text = '', styles = TILES }) {
+    const { fill, edge, dashed = false, level = 0, text: colour = COLOURS.text } = styles[result];
+    const radius = Math.min(size * 0.12, 3);
+    const line = size > 12 ? 0.9 : 0.7;
+    if (fill) this.drawBox({ x, y, width: size, height: size, radius, colour: fill });
+    if (level > 0) this.page.drawRectangle({ x, y: y - size, width: size, height: size * level, color: edge });
+    if (edge) this.page.drawRectangle({ x: x + line / 2, y: y - size + line / 2, width: size - line, height: size - line, borderColor: edge, borderWidth: line, ...(dashed && { borderDashArray: size > 12 ? [2, 1.4] : [1.4, 1] }) });
+    if (!text) return;
+    const textSize = size * 0.36;
+    const { y: before } = this;
+    this.y = y - (size * (1 - level) - textSize) / 2 + textSize * 0.12;
+    this.drawLine(text, x + (size - this.measure(text, this.fonts.bold, textSize)) / 2, { font: this.fonts.bold, size: textSize, colour });
+    this.y = before;
   }
 
   // Call once the cover is complete. The contents page is placed after it.
@@ -269,29 +319,32 @@ export class PdfWriter {
     this.addPage();
   }
 
-  // Opens a finding: a tinted band with its title, its result and one line of detail.
-  banner({ title, label, colour, detail }) {
-    const padding = 16;
-    const labelWidth = this.measure(label, this.fonts.bold, 10) + 12;
-    const titles = this.wrap(title, this.fonts.bold, 15, CONTENT_WIDTH - padding * 2 - labelWidth);
-    const height = padding * 2 + titles.length * 15 * 1.3 + 9.5 * LINE_HEIGHT;
-    this.space(20);
-    this.ensureSpace(height + 130);
-    const target = { title: this.clean(title), level: 2, page: this.page, y: this.y + 6 };
-    this.contents.push(target);
+  // Opens a finding: a numbered tile, its title, its result and one line of detail.
+  finding({ number, title, result, label, colour, detail, anchor, contentsTitle }) {
+    const tile = 30;
+    const indent = tile + 14;
+    const size = 20;
+    const labelWidth = this.measure(label, this.fonts.bold, 10);
+    const titles = this.wrap(title, this.fonts.heading, size, CONTENT_WIDTH - indent - labelWidth - 16);
+    const height = titles.length * size * HEADING_LINE_HEIGHT + 9 * LINE_HEIGHT + 8;
+    this.space(22);
+    this.ensureSpace(height + 150);
+    this.divider();
+    this.space(16);
     const top = this.y;
-    this.drawBox({ height, colour: tint(colour, 0.09) });
-    this.y = top - padding - 1;
-    this.drawLine(label, MARGIN.side + CONTENT_WIDTH - padding - labelWidth + 12, { font: this.fonts.bold, size: 10, colour });
-    this.y = top - padding + 2;
+    this.contents.push({ title: this.clean(contentsTitle), level: 2, page: this.page, y: top + 6 });
+    this.anchors.set(anchor, { page: this.page, y: top + 10 });
+    this.drawTile(result, { x: MARGIN.side, y: top, size: tile, text: number });
+    this.y = top - 4;
+    this.drawLine(label, MARGIN.side + CONTENT_WIDTH - labelWidth, { font: this.fonts.bold, size: 10, colour });
+    this.y = top + 2;
     for (const line of titles) {
-      this.drawLine(line, MARGIN.side + padding, { font: this.fonts.bold, size: 15, colour: COLOURS.text });
-      this.y -= 15 * 1.3;
+      this.drawLine(line, MARGIN.side + indent, { font: this.fonts.heading, size, colour: COLOURS.text });
+      this.y -= size * HEADING_LINE_HEIGHT;
     }
-    this.y -= 3;
-    this.drawLines(this.clamp(detail, this.fonts.regular, 9.5, CONTENT_WIDTH - padding * 2, 1), MARGIN.side + padding, { font: this.fonts.regular, size: 9.5, colour: COLOURS.muted });
-    this.y = top - height;
-    this.space(14);
+    this.y -= 2;
+    this.drawLines(this.clamp(detail, this.fonts.regular, 9, CONTENT_WIDTH - indent, 1), MARGIN.side + indent, { font: this.fonts.regular, size: 9, colour: COLOURS.muted });
+    this.space(10);
   }
 
   label(value) {
@@ -319,75 +372,64 @@ export class PdfWriter {
 
   // Evidence and other quoted facts: a source, such as a file and line, with what it shows below.
   sources(entries) {
-    this.table([['', 1]], entries.map(({ source, mono, detail }) => [[{ text: source, mono, bold: !mono, size: mono ? 8.5 : 9 }, { text: detail, colour: COLOURS.muted, size: 9.5 }]]), { rules: false, background: COLOURS.surface, padding: 9, after: 10 });
+    this.table([['', 1]], entries.map(({ source, mono, detail }) => [[{ text: source, mono, bold: !mono, size: mono ? 8.5 : 9.5 }, { text: detail, colour: COLOURS.soft, size: 9.5 }]]), { rules: false, edge: true, padding: 3, after: 8 });
+  }
+
+  // A tinted panel for what matters most. Cells are as in a table.
+  panel(rows, { columns = [['', 1]], after = 14 } = {}) {
+    this.table(columns, rows, { rules: false, background: COLOURS.surface, padding: 15, after });
   }
 
   notice(title, body) {
-    const size = 10;
-    const width = CONTENT_WIDTH - 24;
-    const lines = [
-      ...this.wrap(title, this.fonts.bold, size, width).map((text) => [text, this.fonts.bold]),
-      ...this.wrap(body, this.fonts.regular, size, width).map((text) => [text, this.fonts.regular]),
-    ];
-    const lineHeight = size * LINE_HEIGHT;
-    while (lines.length > 0) {
-      this.ensureSpace(Math.min(lines.length, 3) * lineHeight + 16);
-      const chunk = lines.splice(0, Math.floor((this.y - MARGIN.bottom - 16) / lineHeight));
-      const height = chunk.length * lineHeight + 16;
-      this.drawBox({ height, radius: 8, colour: COLOURS.notice });
-      this.y -= 8;
-      for (const [text, font] of chunk) {
-        this.drawLine(text, MARGIN.side + 14, { font, size, colour: COLOURS.text });
-        this.y -= lineHeight;
-      }
-      this.y -= 8;
-      if (lines.length > 0) this.addPage();
-    }
-    this.space(10);
+    this.table([['', 1], ['', 2.5]], [[{ text: title, bold: true, colour: COLOURS.attention, size: 10 }, { text: body, colour: COLOURS.soft, size: 10 }]], { padding: 9, after: 4 });
   }
 
-  // A cell is text, a part { text, bold, mono, colour, size, dot } or a list of parts shown one below the other.
+  // A cell is text, a part { text, bold, heading, mono, colour, size, mark, gap } or a list of parts shown one below the other.
   prepareCell(cell, width, defaults) {
     const parts = [cell ?? ''].flat().map((part) => ({ ...defaults, ...(typeof part === 'object' ? part : { text: part }) }));
-    return parts.flatMap(({ text, bold = false, mono = false, colour = COLOURS.text, size, dot = null }) => {
-      const font = this.fonts[mono ? 'mono' : bold ? 'bold' : 'regular'];
-      const indent = dot ? size * 1.2 : 0;
-      return this.wrap(text, font, size, width - indent).map((line, index) => ({ line, font, size, colour, indent, dot: index === 0 ? dot : null }));
+    const isMarked = parts.some(({ mark }) => mark);
+    return parts.flatMap(({ text, bold = false, heading = false, mono = false, colour = COLOURS.text, size, mark = null, gap = 0 }) => {
+      const font = this.getFont({ bold, heading, mono });
+      const indent = isMarked ? defaults.size * 1.6 : 0;
+      return this.wrap(text, font, size, width - indent).map((line, index) => ({ line, font, size, height: size * (heading ? HEADING_LINE_HEIGHT : LINE_HEIGHT), colour, indent, mark: index === 0 ? mark : null, gap: index === 0 ? gap : 0 }));
     });
   }
 
   // Columns are [heading, share of width]. The header is left out if every heading is empty.
-  // Rows that do not fit are continued on the next page.
-  table(columns, rows, { size = 9, rules = true, background = null, padding = CELL_PADDING, after = 14 } = {}) {
-    const inset = background ? COLUMN_GAP : 0;
+  // Rows that do not fit are continued on the next page. Anchors name rows that can be linked to.
+  table(columns, rows, { size = 9, rules = true, background = null, edge = false, padding = CELL_PADDING, after = 14, anchors = [] } = {}) {
+    const inset = background ? COLUMN_GAP + 2 : edge ? 12 : 0;
     const total = columns.reduce((sum, [, share]) => sum + share, 0);
     const usable = CONTENT_WIDTH - inset * 2 - COLUMN_GAP * (columns.length - 1);
     const widths = columns.map(([, share]) => (share / total) * usable);
     const prepare = (cells, defaults = {}) => cells.map((cell, index) => this.prepareCell(cell, widths[index], { size, ...defaults }));
-    const heightOf = (lines) => lines.reduce((sum, line) => sum + line.size * LINE_HEIGHT, 0);
+    const heightOf = (lines) => lines.reduce((sum, line) => sum + line.gap + line.height, 0);
     const rowHeight = (cells) => Math.max(...cells.map(heightOf)) + padding * 2;
 
     const draw = (cells, isHeader = false) => {
       const height = rowHeight(cells);
       const top = this.y;
-      if (background) this.drawBox({ height, radius: 6, colour: background });
+      if (background) this.drawBox({ height, radius: 5, colour: background });
+      if (edge) this.page.drawRectangle({ x: MARGIN.side, y: top - height + padding, width: 1.6, height: height - padding * 2, color: COLOURS.accent });
       let x = MARGIN.side + inset;
       cells.forEach((lines, index) => {
         this.y = top - padding;
-        for (const { line, font, size: lineSize, colour, indent, dot } of lines) {
-          if (dot) this.page.drawCircle({ x: x + lineSize * 0.36, y: this.y - lineSize * 0.65, size: lineSize * 0.34, color: dot });
-          this.drawLines([line], x + indent, { font, size: lineSize, colour });
+        for (const { line, font, size: lineSize, height: lineHeight, colour, indent, mark, gap } of lines) {
+          this.y -= gap;
+          if (mark) this.drawTile(mark, { x, y: this.y - lineSize * 0.12, size: lineSize });
+          this.drawLine(line, x + indent, { font, size: lineSize, colour });
+          this.y -= lineHeight;
         }
         x += widths[index] + COLUMN_GAP;
       });
       this.y = top - height;
-      if (rules) this.page.drawLine({ start: { x: MARGIN.side, y: this.y }, end: { x: MARGIN.side + CONTENT_WIDTH, y: this.y }, thickness: isHeader ? 1 : 0.6, color: isHeader ? COLOURS.text : COLOURS.rule });
-      else if (background) this.y -= 5;
+      if (rules) this.page.drawLine({ start: { x: MARGIN.side, y: this.y }, end: { x: MARGIN.side + CONTENT_WIDTH, y: this.y }, thickness: 0.6, color: COLOURS.rule });
+      else if (background || edge) this.y -= 5;
     };
     const splitCell = (lines, room) => {
       let used = 0;
       const count = lines.findIndex((line) => {
-        used += line.size * LINE_HEIGHT;
+        used += line.gap + line.height;
         return used > room;
       });
       return count === -1 ? [lines, []] : [lines.slice(0, count), lines.slice(count)];
@@ -405,8 +447,10 @@ export class PdfWriter {
     const prepared = rows.map((cells) => prepare(cells));
     if (prepared.length > 0) this.ensureSpace(headerHeight + Math.min(rowHeight(prepared[0]), fullPage / 2));
     if (header) draw(header, true);
-    for (let row of prepared) {
+    for (const [index, cells] of prepared.entries()) {
+      let row = cells;
       if (rowHeight(row) > available() && rowHeight(row) <= fullPage) startPage();
+      if (anchors[index]) this.anchors.set(anchors[index], { page: this.page, y: this.y + 6 });
       while (rowHeight(row) > available()) {
         const parts = row.map((lines) => splitCell(lines, available() - padding * 2));
         if (parts.some(([shown]) => shown.length > 0)) {
@@ -431,7 +475,7 @@ export class PdfWriter {
     const listed = this.contents;
     this.insertAt = this.coverPages;
     this.addPage();
-    this.text('Contents', { size: HEADINGS[1].size, bold: true, after: 8 });
+    this.text('Contents', { size: HEADINGS[1].size, heading: true, after: 8 });
     const lines = listed.map((target) => {
       const { size, before, bold, indent } = CONTENTS_STYLES[target.level];
       this.space(before);
@@ -449,16 +493,20 @@ export class PdfWriter {
       const [title] = this.clamp(target.title, font, size, numberX - x - 20, 1);
       page.drawText(title, { x, y, size, font, color: colour });
       page.drawText(number, { x: numberX, y, size, font, color: colour });
-      const { context } = this.document;
-      page.node.addAnnot(context.register(context.obj({
-        Type: 'Annot',
-        Subtype: 'Link',
-        Rect: [x, y - 3, right, y + size],
-        Border: [0, 0, 0],
-        Dest: [target.page.ref, PDFName.of('XYZ'), null, PDFNumber.of(target.y), null],
-      })));
+      this.addLink(page, [x, y - 3, right, y + size], target);
     }
     this.insertAt = null;
+  }
+
+  addLink(page, box, target) {
+    const { context } = this.document;
+    page.node.addAnnot(context.register(context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: box,
+      Border: [0, 0, 0],
+      Dest: [target.page.ref, PDFName.of('XYZ'), null, PDFNumber.of(target.y), null],
+    })));
   }
 
   addBookmarks() {
@@ -483,6 +531,7 @@ export class PdfWriter {
 
   async finish() {
     this.writeContents();
+    for (const { page, box, anchor } of this.links) this.addLink(page, box, this.anchors.get(anchor));
     const pages = this.document.getPages();
     const size = 8;
     const font = this.fonts.regular;

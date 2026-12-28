@@ -1,5 +1,5 @@
 import { formatDate } from './dates.mjs';
-import { DUTIES, getStatus } from './duties.mjs';
+import { DUTIES, getStatus, PROVISIONS } from './duties.mjs';
 
 export const RESULT_LABELS = {
   gap: 'Gap',
@@ -10,6 +10,14 @@ export const RESULT_LABELS = {
 };
 
 export const capitalise = (value) => value[0].toUpperCase() + value.slice(1);
+
+// The duties by Part of the Act, each with its heading.
+export function groupDuties(duties) {
+  return [...Map.groupBy(DUTIES, ({ provisions }) => provisions)].map(([provisions, members]) => {
+    const [part, name] = PROVISIONS[provisions].split(': ');
+    return { provisions, part, name: capitalise(name), members: members.map(({ id }) => duties.find((duty) => duty.id === id)) };
+  });
+}
 
 export function createLabels(findings) {
   const commencement = new Map(findings.legalStatus.map((entry) => [entry.provisions, entry.commencement]));

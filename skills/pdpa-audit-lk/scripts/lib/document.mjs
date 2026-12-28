@@ -134,7 +134,7 @@ export async function renderDocument(document, findings) {
     header: `${document.product.name}: ${TITLE}, ${date}`,
     footer: 'Confidential. Draft for the owner to check',
   });
-  const mark = (text) => (text === TO_COMPLETE ? { text, colour: COLOURS.noticeEdge, bold: true } : text);
+  const mark = (text) => (text === TO_COMPLETE ? { text, colour: COLOURS.attention, bold: true } : text);
   const writers = {
     text: ({ value }) => pdf.text(value),
     note: ({ value }) => pdf.text(value, { size: 9, colour: COLOURS.muted }),
@@ -143,7 +143,7 @@ export async function renderDocument(document, findings) {
     steps: ({ values }) => pdf.steps(values),
     table: ({ columns, rows }) => pdf.table(columns, rows.map(([first, ...rest]) => [{ text: first, bold: true }, ...rest.map(mark)])),
   };
-  pdf.cover({ kicker: TITLE, title: document.product.name, facts: [`${date}  \u00b7  Draft for review`, 'Confidential. Check it before sharing'] });
+  pdf.cover({ kicker: TITLE, title: document.product.name, facts: [date, 'Draft for review'] });
   pdf.notice('This is a draft', STATUS_NOTE);
   pdf.endCover();
   for (const { title, blocks } of createSections(document)) {

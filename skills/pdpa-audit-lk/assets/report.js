@@ -1,7 +1,6 @@
 const duties = [...document.querySelectorAll('.duty')];
 const groups = [...document.querySelectorAll('.group')];
 const filters = [...document.querySelectorAll('[data-filter]')];
-const links = [...document.querySelectorAll('nav a')];
 const toggle = document.querySelector('.toggle');
 document.querySelector('.tools').hidden = false;
 
@@ -55,10 +54,12 @@ window.addEventListener('afterprint', () => {
   for (const [duty, open] of before) duty.open = open;
 });
 
+// Marks the section being read in the side menu.
+const links = [...document.querySelectorAll('nav a')];
+const sections = links.map((link) => document.getElementById(link.hash.slice(1)));
 function markSection() {
-  const sections = links.map((link) => document.getElementById(link.hash.slice(1)));
   const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
-  const current = atEnd ? sections.length - 1 : Math.max(0, sections.findLastIndex((item) => item.getBoundingClientRect().top < 160));
+  const current = atEnd ? sections.length - 1 : sections.findLastIndex((item) => item.getBoundingClientRect().top < 160);
   links.forEach((link, index) => {
     if (index === current) link.setAttribute('aria-current', 'true');
     else link.removeAttribute('aria-current');

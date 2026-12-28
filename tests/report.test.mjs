@@ -45,6 +45,7 @@ test('accepts the sample and writes only the reports', async (t) => {
   const pdf = await PDFDocument.load(readFileSync(output), { updateMetadata: false });
   assert.equal(pdf.getTitle(), 'PDPA gap assessment: Sample Clinic');
   assert.ok(pdf.getPageCount() > 5);
+  assert.equal(pdf.getPage(0).node.Annots().size(), DUTIES.length, 'every duty on the cover is a link');
 });
 
 test('produces the same file from the same findings', async () => {

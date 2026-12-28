@@ -1,50 +1,63 @@
 import { formatDate, parseDate } from './dates.mjs';
 import { DUTIES, ITEMISED_DUTIES, PROVISIONS, STATUS_ORDER } from './duties.mjs';
-import { capitalise, createLabels, RESULT_LABELS } from './labels.mjs';
-import { COLOURS, PdfWriter } from './pdf.mjs';
+import { capitalise, createLabels, groupDuties, RESULT_LABELS } from './labels.mjs';
+import { COLOURS, hex, PdfWriter } from './pdf.mjs';
 import { getReadiness } from './score.mjs';
 import { describeAudit, describeConfirmation, describeInstrument, describeLawCheck, describeReadiness, EVIDENCE_SOURCES, explainScore, FIXES_NOTE, getNotices, listOr, NOT_IN_FORCE_NOTE, OPEN_QUESTIONS_NOTE, RESULT_NOTES, ROLES, SCORE_NOTE, TITLE, TOP_FIXES } from './wording.mjs';
-import { rgb } from '../vendor/pdf-lib.min.mjs';
 
 // These get a full section each. The rest are listed briefly, in this order.
 const DETAILED_RESULTS = ['gap', 'partly_met'];
 const BRIEF_RESULTS = ['cant_verify', 'met', 'not_applicable'];
 
 const RESULT_COLOURS = {
-  gap: rgb(0.78, 0.15, 0.13),
-  partly_met: rgb(0.7, 0.4, 0),
-  cant_verify: rgb(0.36, 0.38, 0.66),
-  met: rgb(0.07, 0.48, 0.28),
-  not_applicable: rgb(0.46, 0.49, 0.54),
+  gap: hex(0xb83a14),
+  partly_met: COLOURS.attention,
+  cant_verify: COLOURS.muted,
+  met: hex(0x0d6b4a),
+  not_applicable: COLOURS.muted,
 };
-const resultCell = (result) => ({ text: RESULT_LABELS[result], bold: true, colour: RESULT_COLOURS[result], dot: RESULT_COLOURS[result] });
+const resultCell = (result) => ({ text: RESULT_LABELS[result], bold: true, colour: RESULT_COLOURS[result] });
 
 const toSources = (evidence) => evidence.map((entry) => ({ source: EVIDENCE_SOURCES[entry.type](entry), mono: entry.type === 'code', detail: entry.description }));
 const findDuty = (duties, id) => duties.find((duty) => duty.id === id);
 const describeParts = (parts, getName) => parts.map((part) => `${getName(part)}: ${RESULT_LABELS[part.result].toLowerCase()}${part.note ? `. ${part.note}` : ''}`);
 
+// The first fix stands out, with the next ones side by side below it.
+function writeStart(pdf, { duties, fixes }, labels) {
+  const describe = ({ change, dutyIds, effort, reason }, size) => [
+    { text: change, heading: true, size },
+    { text: reason, colour: COLOURS.soft, size: 9.5, gap: 5 },
+    { text: `${capitalise(effort)} effort. ${listFixDuties(dutyIds, duties, labels)}`, colour: COLOURS.accent, size: 8.5, gap: 4 },
+  ];
+  const [first, ...rest] = fixes.slice(0, TOP_FIXES);
+  pdf.space(12);
+  pdf.text('Start here', { size: 23, heading: true, after: 8, keepWith: 120 });
+  pdf.panel([[describe(first, 20)]], { after: 4 });
+  if (rest.length > 0) pdf.table(rest.map(() => ['', 1]), [rest.map((fix) => describe(fix, 13.5))], { rules: false });
+}
+
 function writeCover(pdf, findings, labels) {
-  const { audit, confirmation, duties, fixes, product } = findings;
+  const { audit, confirmation, duties, fixes, product, summary } = findings;
   const appCount = `${confirmation.apps.length} ${confirmation.apps.length === 1 ? 'app' : 'apps'}`;
   const readiness = getReadiness(duties);
   pdf.cover({
     kicker: TITLE,
     title: product.name,
-    facts: ["Sri Lanka's Personal Data Protection Act, as amended", `${formatDate(audit.date)}  \u00b7  ${appCount}${confirmation.partial ? '  \u00b7  Partial audit' : ''}`],
-    score: readiness && { value: readiness.score, highest: readiness.highest, label: ['Readiness score', 'out of 100'] },
+    facts: [formatDate(audit.date), appCount, ...(confirmation.partial ? ['Partial audit'] : [])],
+    summary,
+    score: readiness && { label: 'Readiness score', value: readiness.score, highest: readiness.highest, note: describeReadiness(readiness) },
+    map: {
+      rows: groupDuties(duties).map(({ members, name, provisions }) => ({
+        name,
+        detail: labels.describeProvisions(provisions),
+        tiles: members.map(({ id, result }) => ({ text: id.slice(1), result, anchor: id })),
+      })),
+      key: Object.entries(RESULT_LABELS).map(([result, label]) => ({ result, label, count: duties.filter((duty) => duty.result === result).length })),
+      note: SCORE_NOTE,
+    },
   });
-
   for (const [title, text] of getNotices(findings)) pdf.notice(title, text);
-  pdf.breakdown(Object.entries(RESULT_LABELS).map(([result, label]) => ({ label, count: duties.filter((duty) => duty.result === result).length, colour: RESULT_COLOURS[result] })));
-  if (readiness) pdf.text(describeReadiness(readiness), { after: 16 });
-  if (fixes.length > 0) {
-    pdf.text('Start here', { size: 16, bold: true, after: 2 });
-    pdf.table([['', 0.4], ['', 9]], fixes.slice(0, TOP_FIXES).map(({ change, dutyIds, rank }) => [
-      { text: String(rank), bold: true, size: 16, colour: COLOURS.accent },
-      [{ text: change, bold: true, size: 10.5 }, { text: listFixDuties(dutyIds, duties, labels), colour: COLOURS.muted }],
-    ]), { padding: 8, after: 12 });
-  }
-  pdf.text(SCORE_NOTE, { size: 8.5, colour: COLOURS.muted });
+  if (fixes.length > 0) writeStart(pdf, findings, labels);
   pdf.endCover();
 }
 
@@ -83,7 +96,7 @@ function writeSummary(pdf, findings, labels) {
   for (const provisions of new Set(DUTIES.map((duty) => duty.provisions))) {
     const cells = DUTIES.filter((duty) => duty.provisions === provisions).flatMap(({ id }) => {
       const { result } = findDuty(duties, id);
-      return [{ text: labels.title(id), dot: RESULT_COLOURS[result] }, { text: RESULT_LABELS[result], bold: true, colour: RESULT_COLOURS[result] }];
+      return [{ text: labels.title(id), mark: result }, { text: RESULT_LABELS[result], bold: true, colour: RESULT_COLOURS[result] }];
     });
     const rows = Array.from({ length: Math.ceil(cells.length / 4) }, (_, index) => [0, 1, 2, 3].map((column) => cells[index * 4 + column]));
     pdf.text(`${PROVISIONS[provisions]}. ${labels.describeProvisions(provisions)}`, { size: 9, bold: true, after: 2, keepWith: 60 });
@@ -155,7 +168,7 @@ function writeData(pdf, { dataMap, transfers }, labels) {
   for (const entry of dataMap) {
     const flags = [entry.specialCategory && 'Special category', entry.relatesToChild && 'May relate to a child'].filter(Boolean);
     pdf.heading(entry.field, { level: 3, keepWith: 150 });
-    if (flags.length > 0) pdf.text(flags.join('  \u00b7  '), { size: 9, bold: true, colour: COLOURS.noticeEdge, after: 2 });
+    if (flags.length > 0) pdf.text(flags.join('  \u00b7  '), { size: 9, bold: true, colour: COLOURS.attention, after: 2 });
     pdf.facts([
       ['Purpose', entry.purpose],
       ['Lawful basis', entry.basis],
@@ -188,7 +201,7 @@ function writeData(pdf, { dataMap, transfers }, labels) {
 
 function writeDutyItems(pdf, duty) {
   const cells = duty.items.map(({ item, result, note }) => [
-    { text: `(${item}) ${ITEMISED_DUTIES[duty.id]?.[item] ?? ''}`, dot: RESULT_COLOURS[result] },
+    { text: `(${item}) ${ITEMISED_DUTIES[duty.id]?.[item] ?? ''}`, mark: result },
     { text: `${RESULT_LABELS[result]}${note ? `. ${note}` : ''}`, colour: COLOURS.muted },
   ]);
   const half = Math.ceil(cells.length / 2);
@@ -204,7 +217,16 @@ function writeDetailedDuties(pdf, { duties, fixes }, labels) {
     return;
   }
   for (const duty of detailed) {
-    pdf.banner({ title: labels.title(duty.id), label: RESULT_LABELS[duty.result], colour: RESULT_COLOURS[duty.result], detail: `${duty.law.join(', ')}  \u00b7  ${labels.describeDuty(duty)}` });
+    pdf.finding({
+      number: duty.id.slice(1),
+      title: DUTIES.find(({ id }) => id === duty.id).title,
+      contentsTitle: labels.title(duty.id),
+      anchor: duty.id,
+      result: duty.result,
+      label: RESULT_LABELS[duty.result],
+      colour: RESULT_COLOURS[duty.result],
+      detail: `${duty.law.join(', ')} of the Act. ${labels.describeDuty(duty)}`,
+    });
     pdf.text(duty.explanation, { size: 10.5, after: 8 });
     if (duty.byApp.length > 0) {
       pdf.label('By app');
@@ -213,8 +235,11 @@ function writeDetailedDuties(pdf, { duties, fixes }, labels) {
     if (duty.items?.length > 0) writeDutyItems(pdf, duty);
     pdf.label('Evidence');
     pdf.sources(toSources(duty.evidence));
-    pdf.label('How to fix it');
-    pdf.table([['', 0.7], ['', 9]], fixes.filter(({ dutyIds }) => dutyIds.includes(duty.id)).map(({ change, rank }) => [{ text: `Fix ${rank}`, bold: true, colour: COLOURS.accent }, change]), { rules: false, padding: 2, size: 10 });
+    pdf.panel(fixes.filter(({ dutyIds }) => dutyIds.includes(duty.id)).map(({ change, effort, rank }) => [[
+      { text: `Fix ${rank}`, bold: true, colour: COLOURS.accent, size: 9.5 },
+      { text: change, heading: true, size: 15.5, gap: 3 },
+      { text: `${capitalise(effort)} effort. The steps are in fix-plan.md.`, colour: COLOURS.soft, size: 9.5, gap: 4 },
+    ]]));
   }
 }
 
@@ -226,14 +251,14 @@ function writeBriefDuties(pdf, { duties }, labels) {
       pdf.heading(`${RESULT_LABELS[result]} (${group.length})`, { level: 2 });
       pdf.text(RESULT_NOTES[result], { size: 9.5, colour: COLOURS.muted });
       pdf.table([['', 1.5], ['', 4]], group.map((duty) => [
-        [{ text: labels.title(duty.id), bold: true, dot: RESULT_COLOURS[result] }, { text: `${duty.law.join(', ')}. ${labels.describeDuty(duty)}`, size: 8, colour: COLOURS.muted }],
+        [{ text: labels.title(duty.id), bold: true, mark: result }, { text: `${duty.law.join(', ')}. ${labels.describeDuty(duty)}`, size: 8, colour: COLOURS.muted }],
         [
           { text: duty.explanation, size: 9.5 },
           ...describeParts(duty.byApp, ({ app }) => labels.app(app)),
           ...describeParts(duty.items ?? [], ({ item }) => `(${item}) ${ITEMISED_DUTIES[duty.id]?.[item] ?? ''}`),
           ...toSources(duty.evidence).flatMap(({ source, mono, detail }) => [{ text: source, mono, size: 8, colour: COLOURS.muted }, { text: detail, size: 8.5, colour: COLOURS.muted }]),
         ],
-      ]), { padding: 9 });
+      ]), { padding: 9, anchors: group.map(({ id }) => id) });
     }
   }
 }
@@ -251,10 +276,10 @@ function writeFixes(pdf, { duties, fixes }, labels) {
   }
   pdf.text(`${FIXES_NOTE} The steps for each one are in fix-plan.md, beside this report.`);
   pdf.table([['', 0.4], ['', 5.4], ['', 2.4]], fixes.map((fix) => [
-    { text: String(fix.rank), bold: true, size: 14, colour: COLOURS.accent },
+    { text: String(fix.rank), heading: true, size: 18, colour: COLOURS.accent },
     [
-      { text: fix.change, bold: true, size: 10.5 },
-      { text: fix.reason, size: 9.5 },
+      { text: fix.change, heading: true, size: 14 },
+      { text: fix.reason, size: 9.5, gap: 3 },
       ...(fix.app || fix.file ? [{ text: [fix.app && labels.app(fix.app), fix.file].filter(Boolean).join(': '), mono: Boolean(fix.file), size: 8, colour: COLOURS.muted }] : []),
     ],
     [{ text: `${capitalise(fix.effort)} effort`, bold: true }, { text: listFixDuties(fix.dutyIds, duties, labels), size: 8.5, colour: COLOURS.muted }],
