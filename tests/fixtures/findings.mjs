@@ -109,11 +109,15 @@ export function createFindings({ date = '2026-12-23' } = {}) {
     ],
     duties,
     fixes: [
-      { rank: 1, dutyIds: ['D10'], app: 'api', file: 'api/supabase/migrations/001.sql', change: 'Add row-level security to the appointments table.', reason: 'Any signed-in user can read health data about others, including children.', effort: 'small' },
-      { rank: 2, dutyIds: ['D5.2'], app: 'mobile', file: 'mobile/src/signup.tsx', change: 'Ask age and add consent, with guardian consent for people under 16.', reason: 'Health data and data about children need a Schedule II condition.', effort: 'medium' },
-      { rank: 3, dutyIds: ['D11.1'], app: 'mobile', change: 'Add recipients, overseas transfers and the right to complain to the notice.', reason: 'Three required items are missing.', effort: 'small' },
-      { rank: 4, dutyIds: ['D12'], change: 'Write a management programme and name an owner.', reason: 'None exists.', effort: 'large' },
-      { rank: 5, dutyIds: ['D16'], app: 'api', file: 'api/src/account.ts', change: 'Delete stored files and crash reports with the account.', reason: 'Data outlives the account.', effort: 'medium' },
+      { rank: 1, dutyIds: ['D10'], app: 'api', file: 'api/supabase/migrations/001.sql', change: 'Add row-level security to the appointments table.', reason: 'Any signed-in user can read health data about others, including children.', effort: 'small', steps: ['Turn on row-level security for the table.', 'Add a rule that lets patients read only their own appointments.'], risk: { level: 'high', note: 'Staff screens that read every appointment may stop working. Check each query first.' }, doneWhen: ['A signed-in patient cannot read another patient\'s appointment.'] },
+      { rank: 2, dutyIds: ['D5.2'], app: 'mobile', file: 'mobile/src/signup.tsx', change: 'Ask age and add consent, with guardian consent for people under 16.', reason: 'Health data and data about children need a Schedule II condition.', effort: 'medium', steps: ['Ask age before the health questions.', 'Record consent with its wording and time.'], risk: { level: 'medium', note: 'Older app versions do not send the new fields.' }, doneWhen: ['Sign-up stores a consent record.'], decisions: ['Which Schedule II condition does the owner rely on?'] },
+      { rank: 3, dutyIds: ['D11.1'], app: 'mobile', change: 'Add recipients, overseas transfers and the right to complain to the notice.', reason: 'Three required items are missing.', effort: 'small', steps: ['Add the three missing items to the notice.'], risk: { level: 'low', note: 'Text only.' }, doneWhen: ['The notice covers items (g), (h) and (k).'] },
+      { rank: 4, dutyIds: ['D12'], change: 'Write a management programme and name an owner.', reason: 'None exists.', effort: 'large', steps: ['Write the programme.', 'Name an owner by role.'], risk: { level: 'low', note: 'No code changes.' }, doneWhen: ['The programme covers items (a) to (h).'] },
+      { rank: 5, dutyIds: ['D16'], app: 'api', file: 'api/src/account.ts', change: 'Delete stored files and crash reports with the account.', reason: 'Data outlives the account.', effort: 'medium', steps: ['Delete the user\'s files when the account is deleted.', 'Request deletion from the crash reporting service.'], risk: { level: 'high', note: 'Deletion cannot be undone. Test it with made-up accounts.' }, doneWhen: ['No file remains after a test account is deleted.'], decisions: ['Must any record be kept after deletion, and for how long?'] },
+    ],
+    openQuestions: [
+      { questionId: 'B19', question: 'Which country does Supabase keep the clinic data in?', dutyIds: ['D26'] },
+      { questionId: 'A1', question: 'Where is the clinic incorporated?', dutyIds: [] },
     ],
     lawyerQuestions: [
       { question: 'Do special categories need a Schedule II condition alone, or a Schedule I condition as well?', dutyIds: ['D5.1', 'D5.2'] },

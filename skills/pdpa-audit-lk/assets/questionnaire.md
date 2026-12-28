@@ -12,6 +12,7 @@ Questions for facts that code and documents cannot show. The duties are in [duti
 - Ask for a document where one should exist. If none is provided, record the answer as unsupported by a document.
 - Before the first question, tell the user not to paste secrets or customer data.
 - Record the question ID, the question as asked, the answer and the date. Cite the ID as evidence.
+- Record a question that stays unanswered or unsettled in `openQuestions`. Do not cite a question that got no answer as evidence.
 
 ## Part A: scope and role
 

@@ -53,7 +53,7 @@ function createAudit() {
   findings.fixes = findings.duties
     .filter(({ result }) => result === 'gap')
     .sort((a, b) => ranks.indexOf(a.legalStatus) - ranks.indexOf(b.legalStatus))
-    .map(({ id }, index) => ({ rank: index + 1, dutyIds: [id], change: 'Fix it.', reason: 'It is a gap.', effort: 'small' }));
+    .map(({ id }, index) => ({ rank: index + 1, dutyIds: [id], change: 'Fix it.', reason: 'It is a gap.', effort: 'small', steps: ['Fix it.'], risk: { level: 'low', note: 'None known.' }, doneWhen: ['It is fixed.'] }));
   return findings;
 }
 

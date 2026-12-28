@@ -1,4 +1,5 @@
 import { formatDate, parseDate } from './dates.mjs';
+import { escapeMarkdown, toCell, toLine, toTable } from './markdown.mjs';
 import { COLOURS, PdfWriter } from './pdf.mjs';
 import { checkContent, checkSchema, findDuplicates } from './validate.mjs';
 
@@ -6,6 +7,12 @@ const TITLE = 'Product document';
 const TO_COMPLETE = 'To be completed';
 const SOURCES = { answer: "Owner's answer", code: 'Seen in code', document: 'Existing document' };
 const STATUS_NOTE = `Draft for the owner to check and complete. It was prepared from the owner's answers and the product's code. "${TO_COMPLETE}" marks anything not yet answered or decided. It is not legal advice and does not show compliance with any law.`;
+
+// One line for each kind of blank, so that the list does not repeat the tables row by row.
+function describeBlanks(label, everyRow, blankNames, total) {
+  if (blankNames.length === 0) return [];
+  return [blankNames.length === total && total > 1 ? `${label}: ${everyRow}` : `${label}: ${blankNames.join('; ')}`];
+}
 
 // Turns the answers into sections that both the PDF and the Markdown copy are written from.
 function createSections(document) {
@@ -16,6 +23,9 @@ function createSections(document) {
     missing.push(label);
     return TO_COMPLETE;
   };
+  const show = (value) => value ?? TO_COMPLETE;
+  const findBlanks = (rows, everyRow, fields, getName = ({ name }) => name) => fields.flatMap(([key, label]) => (
+    describeBlanks(label, everyRow, rows.filter((row) => row[key] === null).map(getName), rows.length)));
   const list = (values) => (values.length > 0 ? values.join(', ') : 'None');
   const table = (columns, rows) => (rows.length > 0 ? { type: 'table', columns, rows } : { type: 'text', value: 'None recorded.' });
 
@@ -40,7 +50,7 @@ function createSections(document) {
     {
       title: 'Apps and services',
       blocks: [table([['App', 1.3], ['Purpose', 3], ['Type', 1.2], ['Technology', 1.6]], document.apps.map((app) => [
-        app.name, fill(app.purpose, `Purpose of ${app.name}`), app.type, fill(app.technology, `Technology of ${app.name}`),
+        app.name, show(app.purpose), app.type, show(app.technology),
       ]))],
     },
     {
@@ -55,11 +65,11 @@ function createSections(document) {
       title: 'Personal data',
       blocks: [table([['Data', 1.4], ['Why it is used', 1.6], ['Lawful basis', 1.2], ['Where it is kept', 1.4], ['Shared with', 1.4], ['Kept for', 1.2]], document.data.map((entry) => [
         `${entry.name}\n(${entry.people})`,
-        fill(entry.purpose, `Purpose of ${entry.name}`),
-        fill(entry.basis, `Lawful basis for ${entry.name}`),
-        fill(entry.storage, `Where ${entry.name} is kept`),
-        fill(entry.sharedWith, `Who ${entry.name} is shared with`),
-        fill(entry.retention, `How long ${entry.name} is kept`),
+        show(entry.purpose),
+        show(entry.basis),
+        show(entry.storage),
+        show(entry.sharedWith),
+        show(entry.retention),
       ]))],
     },
     {
@@ -67,17 +77,30 @@ function createSections(document) {
       blocks: [table([['Vendor', 1.2], ['Service', 1.6], ['Data it handles', 1.8], ['Country', 1.1], ['Agreement', 1.3]], document.vendors.map((vendor) => [
         vendor.name,
         vendor.service,
-        fill(vendor.data, `Data handled by ${vendor.name}`),
-        fill(vendor.country, `Country where ${vendor.name} handles data`),
-        fill(vendor.agreement, `Agreement with ${vendor.name}`),
+        show(vendor.data),
+        show(vendor.country),
+        show(vendor.agreement),
       ]))],
     },
     {
       title: 'Responsibilities',
-      blocks: [table([['Area', 1], ['Role responsible', 1]], document.responsibilities.map(({ area, role }) => [area, fill(role, `Who is responsible for ${area}`)]))],
+      blocks: [table([['Area', 1], ['Role responsible', 1]], document.responsibilities.map(({ area, role }) => [area, show(role)]))],
     },
   ];
-  const open = [...document.openPoints, ...missing];
+  const open = [
+    ...document.openPoints,
+    ...missing,
+    ...findBlanks(document.apps, 'every app listed', [['purpose', 'Purpose of the app'], ['technology', 'Technology used']]),
+    ...findBlanks(document.data, 'every kind of data listed', [
+      ['purpose', 'Why the data is used'],
+      ['basis', 'Lawful basis'],
+      ['storage', 'Where the data is kept'],
+      ['sharedWith', 'Who the data is shared with'],
+      ['retention', 'How long the data is kept'],
+    ]),
+    ...findBlanks(document.vendors, 'every vendor listed', [['data', 'Data the vendor handles'], ['country', 'Country where the vendor handles data'], ['agreement', 'Vendor agreement']]),
+    ...findBlanks(document.responsibilities, 'every area listed', [['role', 'Role responsible']], ({ area }) => area),
+  ];
   return [...sections, { title: 'Points to complete', blocks: [open.length > 0 ? { type: 'bullets', values: open } : { type: 'text', value: 'None.' }] }];
 }
 
@@ -120,7 +143,7 @@ export async function renderDocument(document, findings) {
     steps: ({ values }) => pdf.steps(values),
     table: ({ columns, rows }) => pdf.table(columns, rows.map(([first, ...rest]) => [{ text: first, bold: true }, ...rest.map(mark)])),
   };
-  pdf.cover({ title: TITLE, subtitle: document.product.name, details: describeDetails(document, findings) });
+  pdf.cover({ kicker: TITLE, title: document.product.name, facts: [`${date}  \u00b7  Draft for review`, 'Confidential. Check it before sharing'] });
   pdf.notice('This is a draft', STATUS_NOTE);
   pdf.endCover();
   for (const { title, blocks } of createSections(document)) {
@@ -130,11 +153,6 @@ export async function renderDocument(document, findings) {
   if (pdf.replacedCharacters) pdf.text('Some characters cannot be shown in this PDF and appear as "?". The Markdown copy has the original text.', { size: 9, colour: COLOURS.muted });
   return pdf.finish();
 }
-
-const escapeMarkdown = (value) => value.replace(/[\\`*_[\]<>|#]/g, '\\$&');
-const toCell = (value) => escapeMarkdown(value).replace(/\s*\n\s*/g, '<br>');
-const toLine = (value) => escapeMarkdown(value).replace(/\s*\n\s*/g, ' ');
-const toTable = (columns, rows) => [columns, columns.map(() => '---'), ...rows].map((cells) => `| ${cells.join(' | ')} |`).join('\n');
 
 export function renderMarkdown(document, findings) {
   const writers = {

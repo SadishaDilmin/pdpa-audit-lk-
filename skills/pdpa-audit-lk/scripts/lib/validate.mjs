@@ -191,9 +191,11 @@ function checkRules(findings, productRoot) {
   findings.dataMap.forEach((entry, index) => {
     for (const app of entry.apps) if (!appIds.has(app)) errors.push(`dataMap[${index}].apps refers to unknown app "${app}"`);
   });
-  findings.lawyerQuestions.forEach((entry, index) => {
-    for (const id of entry.dutyIds) if (!known.has(id)) errors.push(`lawyerQuestions[${index}].dutyIds contains unknown duty "${id}"`);
-  });
+  for (const list of ['lawyerQuestions', 'openQuestions']) {
+    findings[list].forEach((entry, index) => {
+      for (const id of entry.dutyIds) if (!known.has(id)) errors.push(`${list}[${index}].dutyIds contains unknown duty "${id}"`);
+    });
+  }
 
   const cited = [
     ...duties.flatMap((duty) => duty.evidence.map((entry, index) => [`${duty.id}.evidence[${index}]`, entry])),

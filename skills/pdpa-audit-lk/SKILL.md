@@ -90,7 +90,7 @@ grep -noiE 'insert +into +[a-z0-9_."]+( *\([a-z0-9_", ]*\))?' path/to/seed.sql
 
 When searching source for hardcoded secrets, print file names and line numbers only, not matching lines.
 
-If an earlier `pdpa-audit/*/findings.json` exists, compare its confirmed list with this one. An earlier confirmation never carries over.
+If an earlier `pdpa-audit/*/findings.json` exists, compare its confirmed list with this one. An earlier confirmation never carries over. Keep its `openQuestions` to ask again in steps 4 and 6, if they still matter.
 
 ## Step 2: Confirm the list
 
@@ -180,6 +180,8 @@ If you find a serious exposure, such as a leaked key or open health data, tell t
 
 Then ask the Part B questions in [assets/questionnaire.md](assets/questionnaire.md) that the evidence leaves open, following its instructions. Accept "don't know" as an answer. It leads to Can't verify.
 
+A general reply, such as "same as before", answers only the questions that were asked before. If some were new or asked for more detail, list those once more and ask for an answer to each. If they stay unanswered, continue and record them in `openQuestions`.
+
 ### Results
 
 | Result | Meaning |
@@ -211,16 +213,27 @@ Open each cited line and check it says what the finding claims. Remove or correc
 
 Write to `pdpa-audit/<YYYY-MM-DD>/findings.json`. If that folder exists, use `<YYYY-MM-DD>-2`, and so on. Never overwrite an earlier report.
 
-The JSON is the source of truth, and the PDF is rendered from it. Its format is [assets/findings.schema.json](assets/findings.schema.json). Read the schema before writing. `skillVersion` is `1.0.0`.
+The JSON is the source of truth, and both reports are rendered from it. Its format is [assets/findings.schema.json](assets/findings.schema.json). Read the schema before writing. `skillVersion` is `1.0.0`.
 
 - Include every duty ID in duties.md once, including those that do not apply to the owner's role, which are `not_applicable`.
 - `D11.1` needs a result for each item (a) to (m), and `D12` for each item (a) to (h).
 - File paths start from the product folder.
 - Set `relatesToChild` to true if the field is about a child, or if an answer, document or feature shows that people under 16 use that app. If their use is only possible or unknown, set it to false and explain that once, in `D5.2`. Do not repeat it for each field.
+- List in `openQuestions` every question that was not answered, or whose answer did not settle the point, including "don't know". Give the duties it affects. If the user gave no answer to a question, do not cite it as `answer` evidence in a duty. Cite what was searched or read instead. Questions about unclear law go in `lawyerQuestions`.
 - Copy the commencement dates from step 3 into `legalStatus`. Use `null` where no date has been appointed.
 - Write in English. The PDF cannot show Sinhala or Tamil text. Keep the original wording of an answer in the JSON, and give an English version beside it.
 
-Rank fixes by legal status first (in force, then dated, then undated), then by harm to people, including special categories, children and number of people affected, then by effort. Each fix names the duty ID, the app and file, and the change needed.
+Rank fixes by legal status first (in force, then dated, then undated), then by harm to people, including special categories, children and number of people affected, then by effort. Each fix names the duty ID, the app and file, and the change needed. The fix plan is written from these entries, so fill in each one for this product:
+
+| Field | Content |
+| --- | --- |
+| `change` | One line. It becomes the task's title |
+| `steps` | What to do, in order, specific enough for a developer to start. Base them on the duty and the evidence, not on a draft rule |
+| `risk` | What the change could break in the product as it works today, and how to avoid it. Look for what uses the code first |
+| `doneWhen` | Checks that show the fix is complete in every app it concerns |
+| `decisions` | What only the owner can settle, such as a lawful basis, a retention period, a vendor or what may be deleted. Ask here. Do not choose in `steps` |
+
+Split a fix if its parts could be approved separately. Prefer changes that keep existing data and existing app versions working.
 
 Then build the report:
 
@@ -228,21 +241,39 @@ Then build the report:
 node "<skill>/scripts/build-report.mjs" "<product folder>/pdpa-audit/<YYYY-MM-DD>/findings.json"
 ```
 
-It checks the findings first and writes `report.pdf` beside them. If it lists problems, correct the findings from the evidence and run it again. Never change a result, invent evidence or remove a finding only to make the check pass. Look at each warning. Add missing citations, and remove any personal data that belongs to a real person.
+It checks the findings first, writes `report.html` and `report.pdf` beside them, with the same findings, and prints the readiness score. If it lists problems, correct the findings from the evidence and run it again. Never change a result, invent evidence or remove a finding only to make the check pass. Look at each warning. Add missing citations, and remove any personal data that belongs to a real person.
 
 The check confirms that a cited file and line exist, not that they support the finding. That remains your job.
 
-If Node.js is not available, tell the user that only `findings.json` was produced and that it was not checked. Do not write a substitute PDF script.
+Then write the fix plan:
+
+```sh
+node "<skill>/scripts/build-fix-plan.mjs" "<product folder>/pdpa-audit/<YYYY-MM-DD>/findings.json"
+```
+
+It writes `fix-plan.md`, with every task unticked, for the user to edit and approve. It does not replace an existing plan unless given `--replace`. Ask before using that, because the user may have edited it.
+
+If Node.js is not available, tell the user that only `findings.json` was produced and that it was not checked. Do not write a substitute report, fix plan or score.
+
+### Readiness score
+
+The script works out the score from the results. Never work it out yourself, adjust it, or change a result to move it. Of the duties that apply, met counts as one, partly met as half, and gap and Can't verify as nothing.
+
+When you give the score, also say how many duties could not be verified, and that it follows progress and does not measure compliance. Do not add a grade or a word such as "pass", "fail", "good" or "safe". Compare it with an earlier score only if both audits covered the same apps, and say what changed.
+
+### Carrying out the fix plan
+
+The audit ends without changing the product. Do not start on the plan, or offer to fix everything at once. If the user later asks you to carry it out, that is separate work: read `fix-plan.md` again, do only the ticked tasks and follow the rules in it. Rule 2 above then no longer prevents changes needed for those tasks. The other rules still apply. If no task is ticked, ask which ones the user approves.
 
 Before finishing, check that:
 
-- the PDF opens and every page is readable, if you have a way to view it. If not, say that it was not viewed
+- both reports open and are readable, if you have a way to view them. If not, say that they were not viewed
 - no secret or real personal data appears in the output
 - nothing outside `pdpa-audit/` was changed
 - a partial audit is stated first in the JSON summary and in the chat summary
 - every duty has a result, a legal status and a citation
 
-In chat, give the count of each result split by legal status, the most important gaps, what could not be verified, and the report path. Do not reduce this to a pass, fail or score. If `pdpa-audit/` is not ignored by git, suggest that the user add it to `.gitignore`, because the report lists security weaknesses. Do not edit `.gitignore` yourself.
+In chat, give the readiness score as described above, the count of each result split by legal status, the most important gaps, what could not be verified, the open questions the user can answer, and the paths of the reports and the fix plan. Suggest `report.html` for reading, in a browser, and `report.pdf` for printing or sending. Explain that the user approves a task by ticking it. Do not give the score alone or reduce this to a pass or fail. If `pdpa-audit/` is not ignored by git, suggest that the user add it to `.gitignore`, because the report lists security weaknesses. Do not edit `.gitignore` yourself.
 
 ## Step 8: Offer a product document
 
