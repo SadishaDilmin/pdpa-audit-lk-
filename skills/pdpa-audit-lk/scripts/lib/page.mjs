@@ -4,11 +4,11 @@ import { formatDate } from './dates.mjs';
 import { DUTIES, ITEMISED_DUTIES, PROVISIONS } from './duties.mjs';
 import { capitalise, createLabels, groupDuties, RESULT_LABELS } from './labels.mjs';
 import { getReadiness } from './score.mjs';
-import { describeAudit, describeConfirmation, describeInstrument, describeLawCheck, describeReadiness, EVIDENCE_SOURCES, explainScore, FIXES_NOTE, getNotices, listOr, NOT_IN_FORCE_NOTE, OPEN_QUESTIONS_NOTE, RESULT_NOTES, ROLES, SCORE_NOTE, TITLE, TOP_FIXES } from './wording.mjs';
+import { describeAudit, describeConfirmation, describeInstrument, describeLawCheck, describePages, describeReadiness, describeUnchecked, EVIDENCE_SOURCES, explainScore, FIXES_NOTE, getNotices, listOr, NOT_IN_FORCE_NOTE, OPEN_QUESTIONS_NOTE, RESULT_NOTES, ROLES, SCORE_NOTE, TECHNOLOGY_NOTE, TITLE, TOP_FIXES, TOPICS } from './wording.mjs';
 
 const RESULT_ORDER = Object.keys(RESULT_LABELS);
 const FONTS = [['Inter', 400, 'Inter-Regular'], ['Inter', 600, 'Inter-SemiBold'], ['Source Serif 4', 400, 'SourceSerif4-Regular'], ['JetBrains Mono', 400, 'JetBrainsMono-Regular']];
-const NAVIGATION = [['start', 'Start here'], ['duties', 'Every duty'], ['fixes', 'Fix list'], ['data', 'Personal data'], ['transfers', 'Overseas transfers'], ['questions', 'Questions'], ['scope', 'Apps and scope'], ['law', 'Legal status'], ['about', 'About']];
+const NAVIGATION = [['start', 'Start here'], ['duties', 'Every duty'], ['fixes', 'Fix list'], ['data', 'Personal data'], ['transfers', 'Overseas transfers'], ['questions', 'Questions'], ['scope', 'Apps and scope'], ['technology', 'Technology'], ['law', 'Legal status'], ['about', 'About']];
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 class Markup {
@@ -153,6 +153,13 @@ ${changesSinceLastRun.length > 0 && html`<h3>Changes since the last audit</h3>${
 ${scope.activities.length > 0 && table(['Processing activity', 'Role of the owner', 'Reason'], scope.activities.map((activity) => [activity.name, ROLES[activity.role], activity.reason]))}`);
 }
 
+function renderTechnology({ technicalQuestions, technologies }, { labels }) {
+  if (technologies.length === 0) return section('technology', 'Technology', 'No technology that handles personal data was recorded.');
+  return section('technology', 'Technology', TECHNOLOGY_NOTE, html`
+${table(['Technology', 'Version', 'Apps', 'Official documentation', 'Not checked'], technologies.map((entry) => [entry.name, entry.version, entry.apps.map(labels.app).join(', '), bullets(describePages(entry)), describeUnchecked(entry)]))}
+<h3>Questions this raised</h3>${technicalQuestions.length > 0 ? html`<ul class="questions">${technicalQuestions.map((entry) => html`<li><p><span class="id">${entry.questionId}</span>${entry.question}</p><p class="small">${entry.technology}, ${TOPICS[entry.topic].toLowerCase()}. ${entry.reason}</p><p class="tags">${entry.dutyIds.map((id) => dutyLink(id))}</p></li>`)}</ul>` : html`<p>None.</p>`}`);
+}
+
 function renderLaw({ audit, duties, instruments, legalStatus }, { labels }) {
   const sources = new Map(legalStatus.map((entry) => [entry.provisions, entry.source]));
   const groups = Map.groupBy(duties, labels.describeDuty);
@@ -198,7 +205,7 @@ export function renderPage(findings) {
 ${renderOverview(findings, context)}
 <div class="frame layout">
 <nav aria-label="Sections">${NAVIGATION.map(([id, label]) => html`<a href="#${id}">${label}</a>`)}</nav>
-<main>${renderStart(findings, context)}${renderDuties(findings, context)}${renderFixes(findings, context)}${renderData(findings, context)}${renderTransfers(findings)}${renderQuestions(findings)}${renderScope(findings)}${renderLaw(findings, context)}${renderAbout(findings)}<footer>Confidential. Gap assessment, not legal advice.</footer></main>
+<main>${renderStart(findings, context)}${renderDuties(findings, context)}${renderFixes(findings, context)}${renderData(findings, context)}${renderTransfers(findings)}${renderQuestions(findings)}${renderScope(findings)}${renderTechnology(findings, context)}${renderLaw(findings, context)}${renderAbout(findings)}<footer>Confidential. Gap assessment, not legal advice.</footer></main>
 </div>
 <script>${new Markup(script)}</script>
 </body>

@@ -8,7 +8,7 @@ Law checked on: 2026-12-23. See [legal-status.md](skills/pdpa-audit-lk/reference
 
 ## Status
 
-The version number does not mean that the duties have had legal review: no lawyer has checked them yet, and they may change when one does. Tested on a made-up product and on one real product that is still in development, on macOS only. Expo and Supabase have their own checks. Apps on other stacks are audited with the general checks only.
+The version number does not mean that the duties have had legal review: no lawyer has checked them yet, and they may change when one does. Tested on a made-up product and on one real product that is still in development, on macOS only. Expo and Supabase have their own guides. For other technologies, the agent works from their official documentation during the audit.
 
 ## Install
 
@@ -45,12 +45,14 @@ To remove the skill, delete its `pdpa-audit-lk` folder.
 3. Checks the Data Protection Authority's site for changes to the law.
 4. Establishes whether the Act applies and whether the product owner is a controller, a processor or both.
 5. Maps personal data from collection to deletion, including transfers out of Sri Lanka.
-6. Tests each duty against code, documents and your answers.
-7. Writes a report, as a web page that opens in any browser and as a PDF, in which every finding cites a section and its evidence, with a readiness score and a list of the questions you have not yet settled.
-8. Writes a fix plan, `fix-plan.md`, with the steps, risks and checks for each fix. You edit it and tick the tasks you approve. The audit itself never changes your product.
-9. If the product has no written documentation, offers to create a product document from your answers and the code. It is a draft for you to check, as a PDF and an editable Markdown file. Anything you have not decided is marked "To be completed".
+6. Compares how the code uses each technology with its official documentation, and writes technical questions from what it finds. The questions about the law are the same for every product.
+7. Tests each duty against code, documents and your answers.
+8. Writes a report, as a web page that opens in any browser and as a PDF, in which every finding cites a section and its evidence, with a readiness score and a list of the questions you have not yet settled.
+9. Writes a fix plan, `fix-plan.md`, with the steps, risks and checks for each fix. You edit it and tick the tasks you approve. The audit itself never changes your product.
+10. If the product has no written documentation, offers to create a product document from your answers and the code. It is a draft for you to check, as a PDF and an editable Markdown file. Anything you have not decided is marked "To be completed".
+11. Asks whether to add the audit folder to `.gitignore`, if git does not ignore it already.
 
-The audit is read-only, except for a `pdpa-audit/` folder it creates in the product folder. Add that folder to `.gitignore`, because the report lists security weaknesses.
+The audit is read-only, except for a `pdpa-audit/` folder it creates in the product folder. The report lists security weaknesses, so the audit ends by offering to add that folder to `.gitignore`. It changes that file only if you say yes.
 
 ## Readiness score
 

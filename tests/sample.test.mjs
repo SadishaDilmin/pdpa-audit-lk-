@@ -48,6 +48,9 @@ function createAudit() {
   }
   findings.lawyerQuestions = expected.gaps.filter(({ results }) => results?.includes('cant_verify')).map(({ duties }) => ({ question: 'Does this duty apply?', dutyIds: duties }));
   findings.dataMap = [];
+  findings.technologies = [{ name: 'Mixpanel', version: '^3.1.0', apps: ['app'], pages: [], topicsNotChecked: [], note: 'Not read in this test.' }];
+  findings.technicalQuestions = [];
+  findings.openQuestions = [];
   findings.transfers = expected.recipients.map((recipient) => ({ recipient, role: 'processor', country: 'unknown', data: ['Account data'], purpose: 'Service', mechanism: 'none found', evidence: [search] }));
   const ranks = ['in_force', 'starts_later', 'no_date'];
   findings.fixes = findings.duties

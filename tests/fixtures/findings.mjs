@@ -24,6 +24,9 @@ const search = { type: 'search', description: 'Nothing relevant was found.', sea
 const code = (file, line, description) => ({ type: 'code', file, line, description });
 const answer = (questionId, text, description) => ({ type: 'answer', questionId, question: 'As in the questionnaire.', answer: text, date: '2026-12-23', description });
 
+const RLS_PAGE = 'https://supabase.com/docs/guides/database/postgres/row-level-security';
+const LOGS_PAGE = 'https://supabase.com/docs/guides/telemetry/logs';
+
 const DETAILS = {
   'D5.2': {
     result: 'gap',
@@ -35,7 +38,7 @@ const DETAILS = {
     result: 'partly_met',
     explanation: 'Traffic is encrypted and most tables limit access by user. The appointments table has no row-level rule, so any signed-in user can read every appointment.',
     byApp: [{ app: 'mobile', result: 'met', note: 'Tokens are kept in the device keychain.' }, { app: 'api', result: 'gap', note: 'The appointments table has no access rule.' }],
-    evidence: [code('api/supabase/migrations/001.sql', 31, 'The appointments table is created without row-level security.')],
+    evidence: [code('api/supabase/migrations/001.sql', 31, 'The appointments table is created without row-level security.'), { type: 'technical_documentation', url: RLS_PAGE, date: '2026-12-23', description: 'A table without row-level security can be read by any role that has a grant.' }, answer('T1', 'Yes, we only change it through migrations.', 'The live table has no rule either.')],
   },
   'D11.1': {
     result: 'partly_met',
@@ -107,6 +110,14 @@ export function createFindings({ date = '2026-12-23' } = {}) {
       { recipient: 'Sentry', role: 'processor', country: 'United States', data: ['Crash reports', 'Device identifiers'], purpose: 'Finding faults', mechanism: 'none found', evidence: [code('mobile/src/signup.tsx', 3, 'Crash reporting starts with the app.'), answer('B19', 'We did not know data left the country.', 'No instrument exists.')] },
       { recipient: 'Supabase', role: 'processor', country: 'unknown', data: ['All account data'], purpose: 'Hosting', mechanism: 'none found', evidence: [search] },
     ],
+    technologies: [
+      { name: 'Supabase', version: 'hosted service', apps: ['api'], pages: [{ title: 'Row Level Security', url: RLS_PAGE, checkedOn: '2026-12-23' }, { title: 'Logs', url: LOGS_PAGE, checkedOn: '2026-12-23' }], topicsNotChecked: ['vendor_use'] },
+      { name: 'Sentry', version: '7.2.0', apps: ['mobile'], pages: [], topicsNotChecked: [], note: 'The documentation site could not be reached.' },
+    ],
+    technicalQuestions: [
+      { questionId: 'T1', technology: 'Supabase', topic: 'access', question: 'Does the live database match the migrations for the appointments table?', reason: 'The migration creates the table with no access rule, but rules can also be added in the dashboard.', url: RLS_PAGE, dutyIds: ['D10'] },
+      { questionId: 'T2', technology: 'Supabase', topic: 'retention', question: 'Which plan is the clinic project on?', reason: 'The plan decides how long logs and backups are kept, and the repo does not show it.', url: LOGS_PAGE, dutyIds: ['D9', 'D16'] },
+    ],
     duties,
     fixes: [
       { rank: 1, dutyIds: ['D10'], app: 'api', file: 'api/supabase/migrations/001.sql', change: 'Add row-level security to the appointments table.', reason: 'Any signed-in user can read health data about others, including children.', effort: 'small', steps: ['Turn on row-level security for the table.', 'Add a rule that lets patients read only their own appointments.'], risk: { level: 'high', note: 'Staff screens that read every appointment may stop working. Check each query first.' }, doneWhen: ['A signed-in patient cannot read another patient\'s appointment.'] },
@@ -117,6 +128,7 @@ export function createFindings({ date = '2026-12-23' } = {}) {
     ],
     openQuestions: [
       { questionId: 'B19', question: 'Which country does Supabase keep the clinic data in?', dutyIds: ['D26'] },
+      { questionId: 'T2', question: 'Which plan is the clinic project on?', dutyIds: ['D9', 'D16'] },
       { questionId: 'A1', question: 'Where is the clinic incorporated?', dutyIds: [] },
     ],
     lawyerQuestions: [

@@ -59,7 +59,7 @@ test('renders long, empty and non-Latin content', async () => {
   duty(findings, 'D9').byApp = [{ app: 'api', result: 'cant_verify', note: `${'path/'.repeat(900)}\n${'note '.repeat(2500)}` }];
   findings.confirmation.answer = 'ඔව්, සියල්ල මෙහි ඇත \u0007\t→';
   findings.confirmation.missingApps[0].name = 'x'.repeat(5000);
-  Object.assign(findings, { dataMap: [], transfers: [], lawyerQuestions: [], openQuestions: [], fixes: [], instruments: [] });
+  Object.assign(findings, { dataMap: [], transfers: [], lawyerQuestions: [], openQuestions: [], fixes: [], instruments: [], technologies: [], technicalQuestions: [] });
   assert.ok((await renderReport(findings)).length > 1000);
   assert.ok(renderPage(findings).includes('ඔව්, සියල්ල මෙහි ඇත'));
 });
@@ -74,6 +74,7 @@ test('the web page shows every duty and fix, and its links work', () => {
   for (const { change, doneWhen, risk, steps } of findings.fixes) {
     for (const text of [change, risk.note, ...steps, ...doneWhen]) assert.ok(page.includes(text.replaceAll("'", '&#39;')), text);
   }
+  for (const { question, reason } of findings.technicalQuestions) assert.ok(page.includes(question) && page.includes(reason), question);
   assert.doesNotMatch(page, /undefined|\[object|>null</);
 });
 
@@ -108,6 +109,17 @@ const REJECTED = {
   'code evidence without a line': [(f) => { delete duty(f, 'D10').evidence[0].line; }, /needs line/],
   'met while an app has a gap': [(f) => { duty(f, 'D10').result = 'met'; }, /D10 cannot be met/],
   'met on absence alone': [(f) => { duty(f, 'D7').result = 'met'; }, /missing evidence is never met/],
+  'a gap shown by documentation alone': [(f) => { duty(f, 'D10').evidence = [duty(f, 'D10').evidence[1]]; }, /rests on technical documentation alone/],
+  'met on documentation alone': [(f) => { Object.assign(duty(f, 'D7'), { result: 'met', evidence: [duty(f, 'D10').evidence[1]] }); }, /D7 cannot be met without evidence from the product/],
+  'a documentation page that was not listed': [(f) => { duty(f, 'D10').evidence[1].url = 'https://example.com/post'; }, /not a page listed in technologies/],
+  'a documentation address with a query': [(f) => { f.technologies[0].pages[0].url += '?q=clinic'; }, /url does not match/],
+  'a technology with no pages and no reason': [(f) => { delete f.technologies[1].note; }, /has no pages, so note must say why/],
+  'a technology in an unknown app': [(f) => { f.technologies[0].apps = ['nope']; }, /technologies\[0\]\.apps refers to unknown app/],
+  'a page read after the audit': [(f) => { f.technologies[0].pages[0].checkedOn = '2026-12-24'; }, /checked after audit\.date/],
+  'a technical question with no outcome': [(f) => { f.openQuestions = f.openQuestions.filter(({ questionId }) => questionId !== 'T2'); }, /T2 is neither cited as an answer nor listed/],
+  'an answer to a technical question that was not recorded': [(f) => { f.technicalQuestions.shift(); }, /T1 is not in technicalQuestions/],
+  'a technical question about an unlisted technology': [(f) => { f.technicalQuestions[0].technology = 'Redis'; }, /"Redis" is not in technologies/],
+  'a technical question without a reason': [(f) => { delete f.technicalQuestions[0].reason; }, /technicalQuestions\[0\]\.reason is missing/],
   'a hidden gap in an app': [(f) => { duty(f, 'D10').result = 'cant_verify'; }, /must be gap or partly_met/],
   'the wrong legal status': [(f) => { duty(f, 'D10').legalStatus = 'in_force'; }, /D10\.legalStatus must be starts_later/],
   'missing notice items': [(f) => { duty(f, 'D11.1').items.pop(); }, /must list \(a\) to \(m\)/],

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DUTIES } from '../skills/pdpa-audit-lk/scripts/lib/duties.mjs';
+import { TOPICS } from '../skills/pdpa-audit-lk/scripts/lib/wording.mjs';
 
 const SKILL = fileURLToPath(new URL('../skills/pdpa-audit-lk/', import.meta.url));
 const read = (name) => readFileSync(path.join(SKILL, name), 'utf8');
@@ -80,6 +81,12 @@ test('SKILL.md commands print no values or records', () => {
   assert.equal(run('insert +into', 'seed.sql'), '1:insert into public.people (name, note)\n2:INSERT INTO logs\n');
 });
 
+test('the technology topics match in the guide, the format and the report', () => {
+  const guide = [...read('references/technology-review.md').matchAll(/^\| `([a-z_]+)` \|/gm)].map((match) => match[1]);
+  assert.deepEqual(guide, JSON.parse(read('assets/findings.schema.json')).$defs.topic.enum);
+  assert.deepEqual(guide, Object.keys(TOPICS));
+});
+
 test('references point to things that exist', () => {
   const files = ['SKILL.md', ...['references', 'assets'].flatMap((folder) => readdirSync(path.join(SKILL, folder)).filter((name) => name.endsWith('.md')).map((name) => `${folder}/${name}`))];
   const duties = new Set(DUTIES.map(({ id }) => id));
@@ -89,7 +96,7 @@ test('references point to things that exist', () => {
     for (const [, link] of text.matchAll(/\]\((?!https?:|#)([^)#]+)/g)) {
       assert.ok(existsSync(path.join(SKILL, path.dirname(file), link)), `${file}: ${link}`);
     }
-    if (!file.includes('/stack-')) continue;
+    if (!/\/(stack|technology)-/.test(file)) continue;
     for (const [id] of text.matchAll(/\bD\d+(\.\d)?\b/g)) assert.ok(duties.has(id), `${file}: ${id}`);
     for (const [id] of text.matchAll(/\b[AB]\d+\b/g)) assert.ok(questions.has(id), `${file}: ${id}`);
   }

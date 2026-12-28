@@ -3,7 +3,7 @@ import { DUTIES, ITEMISED_DUTIES, PROVISIONS, STATUS_ORDER } from './duties.mjs'
 import { capitalise, createLabels, groupDuties, RESULT_LABELS } from './labels.mjs';
 import { COLOURS, hex, PdfWriter } from './pdf.mjs';
 import { getReadiness } from './score.mjs';
-import { describeAudit, describeConfirmation, describeInstrument, describeLawCheck, describeReadiness, EVIDENCE_SOURCES, explainScore, FIXES_NOTE, getNotices, listOr, NOT_IN_FORCE_NOTE, OPEN_QUESTIONS_NOTE, RESULT_NOTES, ROLES, SCORE_NOTE, TITLE, TOP_FIXES } from './wording.mjs';
+import { describeAudit, describeConfirmation, describeInstrument, describeLawCheck, describePages, describeReadiness, describeUnchecked, EVIDENCE_SOURCES, explainScore, FIXES_NOTE, getNotices, listOr, NOT_IN_FORCE_NOTE, OPEN_QUESTIONS_NOTE, RESULT_NOTES, ROLES, SCORE_NOTE, TECHNOLOGY_NOTE, TITLE, TOP_FIXES, TOPICS } from './wording.mjs';
 
 // These get a full section each. The rest are listed briefly, in this order.
 const DETAILED_RESULTS = ['gap', 'partly_met'];
@@ -137,6 +137,27 @@ function writeApps(pdf, { confirmation, scope }) {
   pdf.heading('Scope and role', { level: 2 });
   pdf.text(`Does the Act apply? ${capitalise(scope.applies)}. ${scope.grounds}`);
   pdf.table([['Processing activity', 2], ['Role of the owner', 1.3], ['Reason', 3]], scope.activities.map((activity) => [{ text: activity.name, bold: true }, ROLES[activity.role], activity.reason]));
+}
+
+function writeTechnology(pdf, { technicalQuestions, technologies }, labels) {
+  pdf.heading('Technology');
+  if (technologies.length === 0) {
+    pdf.text('No technology that handles personal data was recorded.');
+    return;
+  }
+  pdf.text(TECHNOLOGY_NOTE);
+  pdf.table([['Technology', 1.6], ['Official documentation', 4], ['Not checked', 1.4]], technologies.map((entry) => [
+    [{ text: entry.name, bold: true }, { text: `${capitalise(entry.version)}. ${entry.apps.map(labels.app).join(', ')}`, size: 8.5, colour: COLOURS.muted }],
+    describePages(entry).map((text, index) => ({ text, gap: index > 0 ? 2 : 0 })),
+    describeUnchecked(entry),
+  ]));
+  pdf.heading('Questions this raised', { level: 2 });
+  if (technicalQuestions.length === 0) pdf.text('None.');
+  else pdf.table([['ID', 0.6], ['Question', 5], ['Duties', 1.6]], technicalQuestions.map((entry) => [
+    { text: entry.questionId, bold: true },
+    [entry.question, { text: `${entry.technology}, ${TOPICS[entry.topic].toLowerCase()}. ${entry.reason}`, size: 8.5, colour: COLOURS.muted, gap: 2 }],
+    entry.dutyIds.join(', '),
+  ]));
 }
 
 function writeLegalStatus(pdf, { audit, instruments, legalStatus }, labels) {
@@ -309,6 +330,7 @@ export async function renderReport(findings) {
   writeSummary(pdf, findings, labels);
   writeOpenQuestions(pdf, findings);
   writeApps(pdf, findings);
+  writeTechnology(pdf, findings, labels);
   writeLegalStatus(pdf, findings, labels);
   writeData(pdf, findings, labels);
   writeDetailedDuties(pdf, findings, labels);

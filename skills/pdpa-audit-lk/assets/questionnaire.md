@@ -1,11 +1,11 @@
 # Questionnaire
 
-Questions for facts that code and documents cannot show. The duties are in [duties.md](../references/duties.md).
+Questions for facts that code and documents cannot show. They come from the Act, so they are the same for every product. The duties are in [duties.md](../references/duties.md).
 
 ## How to use it
 
 - Use Part A for step 4, Part B for step 6 and Part C only for step 8. If you have already read the code, ask both in one message. Settle scope and role from Part A before testing duties.
-- Stack files add questions with IDs starting E or S. Ask them with Part B.
+- Questions about the technology are not listed here. Write them from the code and the official documentation, as [technology-review.md](../references/technology-review.md) describes, with IDs starting T. Ask them with Part B.
 - Skip a question if evidence already answers it or its condition is not met. Do not skip one because the answer seems obvious.
 - Group what remains into as few messages as possible. Replace general words with the names of the actual apps, vendors and data found.
 - Accept "don't know". It leads to Can't verify, not Gap.

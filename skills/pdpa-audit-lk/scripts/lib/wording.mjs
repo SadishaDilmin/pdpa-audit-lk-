@@ -28,7 +28,30 @@ export const EVIDENCE_SOURCES = {
   document: ({ document }) => document,
   answer: ({ questionId, date, answer }) => `Question ${questionId}, answered ${formatDate(date)}: "${answer}"`,
   search: ({ searched }) => `Searched: ${searched}`,
+  technical_documentation: ({ url, date }) => `Documentation read on ${formatDate(date)}: ${url}`,
 };
+export const TECHNOLOGY_NOTE = 'How the code uses each technology was compared with its official documentation, where that could be read. The documentation shows how a technology behaves, not what the Act requires.';
+export const TOPICS = {
+  access: 'Access',
+  secrets: 'Secrets and keys',
+  storage: 'Storage and encryption',
+  location: 'Location and sub-processors',
+  collection: 'Automatic collection',
+  consent: 'Consent and start-up',
+  logging: 'Logging',
+  retention: 'Retention and backups',
+  deletion: 'Deletion',
+  export: 'Export and correction',
+  vendor_use: 'Use by the vendor',
+  maintenance: 'Security support',
+};
+
+// The pages read for a technology, one per entry, or why there are none.
+export const describePages = ({ note, pages }) => [
+  ...pages.map(({ checkedOn, title, url }) => `${title}, ${url}, read on ${formatDate(checkedOn)}`),
+  ...(note ? [note] : []),
+];
+export const describeUnchecked = ({ pages, topicsNotChecked }) => (pages.length === 0 ? 'All topics' : listOr(topicsNotChecked.map((topic) => TOPICS[topic]), 'None'));
 
 const LAW_CHECK_MAX_AGE_DAYS = 30;
 const DAY_MS = 86_400_000;

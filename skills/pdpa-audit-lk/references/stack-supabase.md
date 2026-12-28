@@ -1,6 +1,6 @@
 # Supabase checks
 
-Use in steps 5 and 6 for any app that uses Supabase. Product facts were checked against the Supabase documentation on 2026-12-23. They describe the tools, not the law. Cite [duties.md](duties.md) for the duty.
+Use in steps 5 and 6 for any app that uses Supabase. Product facts were checked against the Supabase documentation on 2026-12-23. They describe the tools, not the law. Use this file with [technology-review.md](technology-review.md). If the current documentation differs, follow the documentation for the version in use. Cite [duties.md](duties.md) for the duty.
 
 `<supabase>` is the `supabase` folder and `<product>` is the product folder. These commands print matched keywords and names, file paths and line numbers only. Do not widen them to print whole lines: policies can name real people, and scheduled jobs often contain access tokens. They need bash or zsh.
 
@@ -117,17 +117,17 @@ grep -rnoE 'deleteUser|shouldSoftDelete|on +delete +(cascade|set +null|restrict|
 
 An access token already issued keeps working until it expires after the user is deleted.
 
-## Ask the user
+## What the code cannot show
 
-Use B5, B6, B10, B14 and B19. Also ask these, and cite the ID as for the questionnaire:
+These are often settled only outside the code. Write a technical question about one only if what you found makes it matter:
 
-| ID | Question |
-| --- | --- |
-| S1 | What are the exact project region and plan? Are point-in-time recovery or read replicas on? |
-| S2 | Does the live database match the migrations? Does the Security Advisor show any warning? |
-| S3 | Which mail provider is set? Are anonymous sign-ins allowed? |
-| S4 | Who has access to the Supabase organisation? |
-| S5 | Does the seed file hold any real records? |
+- the exact project region and plan, and whether point-in-time recovery or read replicas are on
+- whether the live database matches the migrations, and what the Security Advisor shows
+- the mail provider, and whether anonymous sign-ins are allowed
+- who has access to the Supabase organisation
+- whether the seed file holds real records
+
+B5, B6, B10, B14 and B19 also apply.
 
 ## Sources
 
