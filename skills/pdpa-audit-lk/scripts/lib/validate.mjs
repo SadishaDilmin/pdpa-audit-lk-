@@ -20,7 +20,10 @@ const EVIDENCE_FIELDS = {
   document: ['document'],
   answer: ['questionId', 'answer', 'date'],
   search: ['searched'],
+  technical_documentation: ['url', 'date'],
 };
+// Neither kind shows what the product does.
+const INDIRECT_EVIDENCE = new Set(['search', 'technical_documentation']);
 const NEEDS_FIX = new Set(['gap', 'partly_met']);
 
 const typeOf = (value) => {
@@ -118,8 +121,11 @@ function checkDuty(duty, { at, appIds, expectedStatus, errors }) {
     errors.push(`${at} cannot be not_applicable while it applies to an app or item`);
   }
   if (parts.includes('gap') && !NEEDS_FIX.has(duty.result)) errors.push(`${at} must be gap or partly_met, because an app or item has a gap`);
-  if (duty.result === 'met' && duty.evidence.every((entry) => entry.type === 'search')) {
-    errors.push(`${at} cannot be met on search evidence alone: missing evidence is never met`);
+  if (duty.result === 'met' && duty.evidence.every(({ type }) => INDIRECT_EVIDENCE.has(type))) {
+    errors.push(`${at} cannot be met without evidence from the product: missing evidence is never met`);
+  }
+  if (NEEDS_FIX.has(duty.result) && duty.evidence.every(({ type }) => type === 'technical_documentation')) {
+    errors.push(`${at} rests on technical documentation alone, which does not show what the product does`);
   }
 
   const letters = Object.keys(ITEMISED_DUTIES[duty.id] ?? {}).join('');
@@ -157,6 +163,38 @@ function checkFixes({ duties, fixes }, appIds, errors) {
   });
 }
 
+// A technical question has no fixed list to come from, so its origin and outcome must both be recorded.
+function checkTechnology({ audit, openQuestions, technicalQuestions, technologies }, { appIds, cited, dutyIds, errors, warnings }) {
+  const pages = new Map(technologies.map(({ name, pages: read }) => [name, read.map(({ url }) => url)]));
+  const allPages = new Set([...pages.values()].flat());
+  const asked = new Set(technicalQuestions.map(({ questionId }) => questionId));
+  const answered = new Set(cited.map(([, { questionId }]) => questionId));
+  const open = new Set(openQuestions.map(({ questionId }) => questionId));
+
+  for (const name of findDuplicates(technologies.map((entry) => entry.name))) errors.push(`technologies lists "${name}" more than once`);
+  technologies.forEach((entry, index) => {
+    const at = `technologies[${index}]`;
+    for (const app of entry.apps) if (!appIds.has(app)) errors.push(`${at}.apps refers to unknown app "${app}"`);
+    if (entry.pages.length === 0 && !entry.note) errors.push(`${at} has no pages, so note must say why`);
+    if (entry.pages.length > 0 && entry.topicsNotChecked.includes('maintenance')) warnings.push(`${at} (${entry.name}) has no check of security support. Look for its release or support page`);
+    if (entry.pages.some(({ checkedOn }) => checkedOn > audit.date)) errors.push(`${at} has a page checked after audit.date`);
+  });
+
+  for (const id of findDuplicates(technicalQuestions.map(({ questionId }) => questionId))) errors.push(`technicalQuestions uses ${id} more than once`);
+  technicalQuestions.forEach((entry, index) => {
+    const at = `technicalQuestions[${index}]`;
+    if (!pages.has(entry.technology)) errors.push(`${at}.technology "${entry.technology}" is not in technologies`);
+    else if (entry.url && !pages.get(entry.technology).includes(entry.url)) errors.push(`${at}.url is not a page listed under ${entry.technology}`);
+    for (const id of entry.dutyIds) if (!dutyIds.has(id)) errors.push(`${at}.dutyIds contains unknown duty "${id}"`);
+    if (!answered.has(entry.questionId) && !open.has(entry.questionId)) errors.push(`${entry.questionId} is neither cited as an answer nor listed in openQuestions`);
+  });
+
+  for (const id of new Set([...answered, ...open])) if (id?.startsWith('T') && !asked.has(id)) errors.push(`${id} is not in technicalQuestions`);
+  for (const [at, { type, url }] of cited) {
+    if (type === 'technical_documentation' && url && !allPages.has(url)) errors.push(`${at}.url is not a page listed in technologies`);
+  }
+}
+
 function checkRules(findings, productRoot) {
   const errors = [];
   const warnings = [];
@@ -191,9 +229,11 @@ function checkRules(findings, productRoot) {
   findings.dataMap.forEach((entry, index) => {
     for (const app of entry.apps) if (!appIds.has(app)) errors.push(`dataMap[${index}].apps refers to unknown app "${app}"`);
   });
-  findings.lawyerQuestions.forEach((entry, index) => {
-    for (const id of entry.dutyIds) if (!known.has(id)) errors.push(`lawyerQuestions[${index}].dutyIds contains unknown duty "${id}"`);
-  });
+  for (const list of ['lawyerQuestions', 'openQuestions']) {
+    findings[list].forEach((entry, index) => {
+      for (const id of entry.dutyIds) if (!known.has(id)) errors.push(`${list}[${index}].dutyIds contains unknown duty "${id}"`);
+    });
+  }
 
   const cited = [
     ...duties.flatMap((duty) => duty.evidence.map((entry, index) => [`${duty.id}.evidence[${index}]`, entry])),
@@ -206,8 +246,10 @@ function checkRules(findings, productRoot) {
     if (problem) errors.push(`${at}.file ${problem}`);
   }
 
+  checkTechnology(findings, { appIds, cited, dutyIds: known, errors, warnings });
+
   forEachString(findings, (value, at) => {
-    if (/(^|\.)(date|lawCheckedOn|commencement)$/.test(at) && !isRealDate(value)) errors.push(`${at} is not a real date`);
+    if (/(^|\.)(date|checkedOn|lawCheckedOn|commencement)$/.test(at) && !isRealDate(value)) errors.push(`${at} is not a real date`);
   });
   const content = checkContent(findings);
   errors.push(...content.errors);

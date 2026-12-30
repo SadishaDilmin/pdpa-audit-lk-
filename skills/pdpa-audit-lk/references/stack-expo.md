@@ -1,6 +1,6 @@
 # Expo and React Native checks
 
-Use in steps 5 and 6 for any app the scanner reports as Expo or React Native. Product facts were checked against the Expo documentation on 2026-12-23. They describe the tools, not the law. Cite [duties.md](duties.md) for the duty.
+Use in steps 5 and 6 for any app the scanner reports as Expo or React Native. Product facts were checked against the Expo documentation on 2026-12-23. They describe the tools, not the law. Use this file with [technology-review.md](technology-review.md). If the current documentation differs, follow the documentation for the version in use. Cite [duties.md](duties.md) for the duty.
 
 `<app>` is the app folder. These commands print names, file paths and line numbers only.
 
@@ -110,14 +110,14 @@ The documentation pages checked do not state where Expo processes this data. Rec
 
 If the app may have users under 16, look for an age question, what happens to the answer, and a parent or guardian consent step. A store age rating is not evidence that children do not use the app.
 
-## Ask the user
+## What the code cannot show
 
-Use B14 and B19 for each SDK, and B21 if the app sends promotional push messages. Also ask these, and cite the ID as for the questionnaire:
+These are often settled only outside the code. Write a technical question about one only if what you found makes it matter:
 
-| ID | Question |
-| --- | --- |
-| E1 | Which Expo services are enabled in the dashboard? |
-| E2 | Do push requests need an access token? |
+- which Expo services are turned on in the dashboard
+- whether push requests need an access token
+
+B14 and B19 apply to each SDK, and B21 if the app sends promotional push messages.
 
 ## Sources
 

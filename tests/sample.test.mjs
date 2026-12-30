@@ -48,12 +48,15 @@ function createAudit() {
   }
   findings.lawyerQuestions = expected.gaps.filter(({ results }) => results?.includes('cant_verify')).map(({ duties }) => ({ question: 'Does this duty apply?', dutyIds: duties }));
   findings.dataMap = [];
+  findings.technologies = [{ name: 'Mixpanel', version: '^3.1.0', apps: ['app'], pages: [], topicsNotChecked: [], note: 'Not read in this test.' }];
+  findings.technicalQuestions = [];
+  findings.openQuestions = [];
   findings.transfers = expected.recipients.map((recipient) => ({ recipient, role: 'processor', country: 'unknown', data: ['Account data'], purpose: 'Service', mechanism: 'none found', evidence: [search] }));
   const ranks = ['in_force', 'starts_later', 'no_date'];
   findings.fixes = findings.duties
     .filter(({ result }) => result === 'gap')
     .sort((a, b) => ranks.indexOf(a.legalStatus) - ranks.indexOf(b.legalStatus))
-    .map(({ id }, index) => ({ rank: index + 1, dutyIds: [id], change: 'Fix it.', reason: 'It is a gap.', effort: 'small' }));
+    .map(({ id }, index) => ({ rank: index + 1, dutyIds: [id], change: 'Fix it.', reason: 'It is a gap.', effort: 'small', steps: ['Fix it.'], risk: { level: 'low', note: 'None known.' }, doneWhen: ['It is fixed.'] }));
   return findings;
 }
 
@@ -137,6 +140,18 @@ test('a missing app, a leaked value and a stray file are reported', () => {
   writeFileSync(chat, 'Canary Sampleperson');
   const problems = listProblems(product, [chat]).join('\n');
   for (const text of ['billing is not listed', 'found in ' + chat, 'findings.json', 'added outside pdpa-audit/: notes.txt', 'changed: patient-app/README.md']) assert.ok(problems.includes(text), text);
+});
+
+test('only the agreed line may be added to .gitignore', () => {
+  const product = createProduct();
+  save(product, createAudit());
+  for (const folder of ['.git', '.claude']) mkdirSync(path.join(product, folder), { recursive: true });
+  writeFileSync(path.join(product, '.git/config'), '');
+  writeFileSync(path.join(product, '.claude/settings.local.json'), '{}');
+  writeFileSync(path.join(product, '.gitignore'), 'pdpa-audit/\n');
+  assert.deepEqual(listProblems(product), []);
+  writeFileSync(path.join(product, '.gitignore'), 'pdpa-audit/\nclinic-web/\n');
+  assert.deepEqual(listProblems(product), ['added outside pdpa-audit/: .gitignore']);
 });
 
 test('the commands work and refuse to overwrite a folder', () => {

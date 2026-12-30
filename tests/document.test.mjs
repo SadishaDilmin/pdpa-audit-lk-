@@ -54,9 +54,19 @@ test('marks unanswered facts and lists them', () => {
   const markdown = renderMarkdown(createProductDocument(findings), findings);
   assert.match(markdown, /\| Business model \| To be completed \|/);
   const open = markdown.split('Points to complete')[1];
-  for (const point of ['Online payment is planned.', 'Business model', 'Lawful basis for Symptoms', 'How long Symptoms is kept', 'Agreement with Supabase', 'Who is responsible for Data requests']) {
+  for (const point of ['Online payment is planned.', 'Business model', 'Technology used: every app listed', 'Lawful basis: Symptoms', 'How long the data is kept: Symptoms', 'Vendor agreement: Supabase', 'Role responsible: Data requests']) {
     assert.ok(open.includes(`- ${point}`), point);
   }
+});
+
+test('groups blanks of the same kind into one line', () => {
+  const document = createProductDocument(findings);
+  const [entry] = document.data;
+  document.data = [entry, { ...entry, name: 'Phone number', retention: 'Two years' }, { ...entry, name: 'Notes' }];
+  const open = renderMarkdown(document, findings).split('Points to complete')[1];
+  assert.ok(open.includes('- Lawful basis: every kind of data listed\n'));
+  assert.ok(open.includes('- How long the data is kept: Symptoms; Notes\n'));
+  assert.equal(open.match(/Lawful basis/g).length, 1);
 });
 
 test('escapes text that would change the Markdown', () => {
