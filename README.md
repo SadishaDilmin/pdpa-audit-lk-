@@ -68,6 +68,10 @@ Node.js 22 or later, for the scripts. They have no dependencies to install and d
 
 Only the Personal Data Protection Act is covered. GDPR and app store privacy rules are out of scope.
 
+## Contributing
+
+Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](https://github.com/TharushaRehan/pdpa-audit-lk-/blob/main/CONTRIBUTING.md). Never post a real product's report in a public issue.
+
 ## Licence
 
 MIT. The package includes pdf-lib and the Inter, Source Serif 4 and JetBrains Mono fonts. Their licences are in [LICENSES.txt](skills/pdpa-audit-lk/scripts/vendor/LICENSES.txt).
