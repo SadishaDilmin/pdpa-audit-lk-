@@ -164,7 +164,7 @@ function checkFixes({ duties, fixes }, appIds, errors) {
 }
 
 // A technical question has no fixed list to come from, so its origin and outcome must both be recorded.
-function checkTechnology({ audit, openQuestions, technicalQuestions, technologies }, { appIds, cited, dutyIds, errors }) {
+function checkTechnology({ audit, openQuestions, technicalQuestions, technologies }, { appIds, cited, dutyIds, errors, warnings }) {
   const pages = new Map(technologies.map(({ name, pages: read }) => [name, read.map(({ url }) => url)]));
   const allPages = new Set([...pages.values()].flat());
   const asked = new Set(technicalQuestions.map(({ questionId }) => questionId));
@@ -176,6 +176,7 @@ function checkTechnology({ audit, openQuestions, technicalQuestions, technologie
     const at = `technologies[${index}]`;
     for (const app of entry.apps) if (!appIds.has(app)) errors.push(`${at}.apps refers to unknown app "${app}"`);
     if (entry.pages.length === 0 && !entry.note) errors.push(`${at} has no pages, so note must say why`);
+    if (entry.pages.length > 0 && entry.topicsNotChecked.includes('maintenance')) warnings.push(`${at} (${entry.name}) has no check of security support. Look for its release or support page`);
     if (entry.pages.some(({ checkedOn }) => checkedOn > audit.date)) errors.push(`${at} has a page checked after audit.date`);
   });
 
@@ -245,7 +246,7 @@ function checkRules(findings, productRoot) {
     if (problem) errors.push(`${at}.file ${problem}`);
   }
 
-  checkTechnology(findings, { appIds, cited, dutyIds: known, errors });
+  checkTechnology(findings, { appIds, cited, dutyIds: known, errors, warnings });
 
   forEachString(findings, (value, at) => {
     if (/(^|\.)(date|checkedOn|lawCheckedOn|commencement)$/.test(at) && !isRealDate(value)) errors.push(`${at} is not a real date`);

@@ -4,15 +4,29 @@ Questions for facts that code and documents cannot show. They come from the Act,
 
 ## How to use it
 
-- Use Part A for step 4, Part B for step 6 and Part C only for step 8. If you have already read the code, ask both in one message. Settle scope and role from Part A before testing duties.
+- Use Part A for step 4, Part B for step 6 and Part C only for step 8. Settle scope and role from Part A before testing duties.
 - Questions about the technology are not listed here. Write them from the code and the official documentation, as [technology-review.md](../references/technology-review.md) describes, with IDs starting T. Ask them with Part B.
 - Skip a question if evidence already answers it or its condition is not met. Do not skip one because the answer seems obvious.
-- Group what remains into as few messages as possible. Replace general words with the names of the actual apps, vendors and data found.
+- Ask in groups, as described below. Replace general words with the names of the actual apps, vendors and data found.
 - Accept "don't know". It leads to Can't verify, not Gap.
 - Ask for a document where one should exist. If none is provided, record the answer as unsupported by a document.
 - Before the first question, tell the user not to paste secrets or customer data.
 - Record the question ID, the question as asked, the answer and the date. Cite the ID as evidence.
 - Record a question that stays unanswered or unsettled in `openQuestions`. Do not cite a question that got no answer as evidence.
+
+## Ask in groups
+
+A long list invites "I don't know any". Ask at most seven questions in a message, wait for the answers, then ask the next group. If you have already read the code, mix Parts A and B and the technical questions, in this order:
+
+1. what decides whether the Act applies and the owner's role, whether serious exposures are live, and whether children or special categories are involved
+2. the organisation: programme, breach plan, officer, vendor agreements, and transfer countries and instruments
+3. how data is used, kept and deleted, and how requests and consent are handled
+4. everything else
+
+- Say at the start how many questions there are in all, and in how many groups. With each group, say which one it is.
+- Put questions that yes, no or a name can answer first. Merge those that one answer would settle, and give each its ID.
+- If the user cannot answer a group, record "don't know" for that group only, and ask the next one. Someone who does not know about breach plans may know where the database is.
+- Offer once to stop early or to list the rest for a colleague. If the user asks to stop, do not ask the remaining questions. Record them in `openQuestions`, and do not record "don't know" for a question that was never asked.
 
 ## Part A: scope and role
 

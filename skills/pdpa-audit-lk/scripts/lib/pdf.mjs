@@ -9,6 +9,7 @@ const LINE_HEIGHT = 1.45;
 const HEADING_LINE_HEIGHT = 1.2;
 const CELL_PADDING = 7;
 const COLUMN_GAP = 14;
+const PANEL_GAP = 5;
 const COVER = { top: 44, bottom: 34, titleSize: 44, titleLines: 3, summaryLines: 6, scoreWidth: 148, gap: 40 };
 const MAP = { labelWidth: 146, tile: 22, gap: 3.6, rowGap: 9 };
 // Large type looks loose unless the letters are set closer together.
@@ -23,6 +24,7 @@ const CONTENTS_STYLES = {
   1: { size: 11.5, bold: true, indent: 0, before: 9 },
   2: { size: 9.5, bold: false, indent: 0, before: 1 },
 };
+const CONTENTS_TIGHTEST = 0.8;
 
 export const CONTENT_WIDTH = PAGE.width - MARGIN.side * 2;
 
@@ -104,6 +106,10 @@ export class PdfWriter {
 
   get isPageStart() {
     return this.y === PAGE.height - MARGIN.top;
+  }
+
+  get remaining() {
+    return this.y - MARGIN.bottom;
   }
 
   ensureSpace(height) {
@@ -376,8 +382,12 @@ export class PdfWriter {
   }
 
   // A tinted panel for what matters most. Cells are as in a table.
-  panel(rows, { columns = [['', 1]], after = 14 } = {}) {
-    this.table(columns, rows, { rules: false, background: COLOURS.surface, padding: 15, after });
+  panel(rows, { columns = [['', 1]], padding = 15, after = 14 } = {}) {
+    this.table(columns, rows, { rules: false, background: COLOURS.surface, padding, after });
+  }
+
+  panelHeight(rows, { columns = [['', 1]], padding = 15 } = {}) {
+    return this.tableHeight(columns, rows, { rules: false, background: COLOURS.surface, padding });
   }
 
   notice(title, body) {
@@ -395,16 +405,31 @@ export class PdfWriter {
     });
   }
 
-  // Columns are [heading, share of width]. The header is left out if every heading is empty.
-  // Rows that do not fit are continued on the next page. Anchors name rows that can be linked to.
-  table(columns, rows, { size = 9, rules = true, background = null, edge = false, padding = CELL_PADDING, after = 14, anchors = [] } = {}) {
+  layOutTable(columns, { size = 9, background = null, edge = false, padding = CELL_PADDING } = {}) {
     const inset = background ? COLUMN_GAP + 2 : edge ? 12 : 0;
     const total = columns.reduce((sum, [, share]) => sum + share, 0);
     const usable = CONTENT_WIDTH - inset * 2 - COLUMN_GAP * (columns.length - 1);
     const widths = columns.map(([, share]) => (share / total) * usable);
-    const prepare = (cells, defaults = {}) => cells.map((cell, index) => this.prepareCell(cell, widths[index], { size, ...defaults }));
     const heightOf = (lines) => lines.reduce((sum, line) => sum + line.gap + line.height, 0);
-    const rowHeight = (cells) => Math.max(...cells.map(heightOf)) + padding * 2;
+    return {
+      inset,
+      widths,
+      prepare: (cells, defaults = {}) => cells.map((cell, index) => this.prepareCell(cell, widths[index], { size, ...defaults })),
+      rowHeight: (cells) => Math.max(...cells.map(heightOf)) + padding * 2,
+    };
+  }
+
+  // The height of rows without a header, for choosing a layout before drawing it.
+  tableHeight(columns, rows, options = {}) {
+    const { prepare, rowHeight } = this.layOutTable(columns, options);
+    const after = options.rules === false && (options.background || options.edge) ? PANEL_GAP : 0;
+    return rows.reduce((sum, cells) => sum + rowHeight(prepare(cells)) + after, 0);
+  }
+
+  // Columns are [heading, share of width]. The header is left out if every heading is empty.
+  // Rows that do not fit are continued on the next page. Anchors name rows that can be linked to.
+  table(columns, rows, { size = 9, rules = true, background = null, edge = false, padding = CELL_PADDING, after = 14, anchors = [] } = {}) {
+    const { inset, widths, prepare, rowHeight } = this.layOutTable(columns, { size, background, edge, padding });
 
     const draw = (cells, isHeader = false) => {
       const height = rowHeight(cells);
@@ -424,7 +449,7 @@ export class PdfWriter {
       });
       this.y = top - height;
       if (rules) this.page.drawLine({ start: { x: MARGIN.side, y: this.y }, end: { x: MARGIN.side + CONTENT_WIDTH, y: this.y }, thickness: 0.6, color: COLOURS.rule });
-      else if (background || edge) this.y -= 5;
+      else if (background || edge) this.y -= PANEL_GAP;
     };
     const splitCell = (lines, room) => {
       let used = 0;
@@ -476,12 +501,17 @@ export class PdfWriter {
     this.insertAt = this.coverPages;
     this.addPage();
     this.text('Contents', { size: HEADINGS[1].size, heading: true, after: 8 });
+    // A list that runs slightly over the page is set closer, so that a few lines do not take a page of their own.
+    const needed = listed.reduce((sum, { level }) => sum + CONTENTS_STYLES[level].before + CONTENTS_STYLES[level].size * LINE_HEIGHT, 0);
+    const scale = needed * CONTENTS_TIGHTEST <= this.remaining ? Math.min(1, this.remaining / needed) : 1;
     const lines = listed.map((target) => {
       const { size, before, bold, indent } = CONTENTS_STYLES[target.level];
-      this.space(before);
-      this.ensureSpace(size * LINE_HEIGHT);
+      const lineHeight = size * LINE_HEIGHT * scale;
+      this.space(before * scale);
+      // Rounding must not push the last line of a scaled list to a new page.
+      this.ensureSpace(lineHeight - 0.01);
       const line = { target, page: this.page, y: this.y - size, size, x: MARGIN.side + indent, font: bold ? this.fonts.bold : this.fonts.regular, colour: bold ? COLOURS.text : COLOURS.muted };
-      this.y -= size * LINE_HEIGHT;
+      this.y -= lineHeight;
       return line;
     });
     // Page numbers are known only once every contents page exists.

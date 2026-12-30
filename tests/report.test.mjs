@@ -48,6 +48,31 @@ test('accepts the sample and writes only the reports', async (t) => {
   assert.equal(pdf.getPage(0).node.Annots().size(), DUTIES.length, 'every duty on the cover is a link');
 });
 
+test('the cover stays on one page when there are notices and long fixes', async () => {
+  const findings = createFindings();
+  findings.confirmation.missingApps = Array.from({ length: 6 }, (_, index) => ({ name: `Missing service ${index}`, purpose: 'Unknown.' }));
+  findings.audit.liveCheckCompleted = false;
+  for (const fix of findings.fixes) fix.reason = 'Any signed-in user can read health data about others. '.repeat(3);
+  const pdf = await PDFDocument.load(await renderReport(findings));
+  // The contents page links to the sections. Only it and the cover have more than a few links.
+  assert.ok(pdf.getPage(1).node.Annots()?.size() > 10, 'the contents page follows the cover');
+});
+
+test('the contents stay on one page when most duties have a gap', async () => {
+  const findings = createFindings();
+  for (const entry of findings.duties.slice(0, 20)) if (entry.result === 'cant_verify') entry.result = 'gap';
+  const pdf = await PDFDocument.load(await renderReport(findings));
+  assert.ok(pdf.getPage(1).node.Annots().size() > 35);
+  assert.equal(pdf.getPage(2).node.Annots()?.size() ?? 0, 0, 'the summary follows the contents');
+});
+
+test('warns when security support was not checked', (t) => {
+  const { root } = createProduct(t);
+  const findings = createFindings();
+  findings.technologies[0].topicsNotChecked = ['maintenance'];
+  assert.match(validate(findings, schema, root).warnings.join('\n'), /Supabase\) has no check of security support/);
+});
+
 test('produces the same file from the same findings', async () => {
   assert.deepEqual(await renderReport(createFindings()), await renderReport(createFindings()));
   assert.equal(renderPage(createFindings()), renderPage(createFindings()));

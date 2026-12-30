@@ -3,11 +3,18 @@ import { DUTIES, ITEMISED_DUTIES, PROVISIONS, STATUS_ORDER } from './duties.mjs'
 import { capitalise, createLabels, groupDuties, RESULT_LABELS } from './labels.mjs';
 import { COLOURS, hex, PdfWriter } from './pdf.mjs';
 import { getReadiness } from './score.mjs';
-import { describeAudit, describeConfirmation, describeInstrument, describeLawCheck, describePages, describeReadiness, describeUnchecked, EVIDENCE_SOURCES, explainScore, FIXES_NOTE, getNotices, listOr, NOT_IN_FORCE_NOTE, OPEN_QUESTIONS_NOTE, RESULT_NOTES, ROLES, SCORE_NOTE, TECHNOLOGY_NOTE, TITLE, TOP_FIXES, TOPICS } from './wording.mjs';
+import { describeAudit, describeConfirmation, describeInstrument, describeLawCheck, describeReadiness, describeReading, describeUnchecked, EVIDENCE_SOURCES, explainScore, FIXES_NOTE, getNotices, listOr, NOT_IN_FORCE_NOTE, OPEN_QUESTIONS_NOTE, RESULT_NOTES, ROLES, SCORE_NOTE, shortenAddress, TECHNOLOGY_NOTE, TITLE, TOP_FIXES, TOPICS } from './wording.mjs';
 
 // These get a full section each. The rest are listed briefly, in this order.
 const DETAILED_RESULTS = ['gap', 'partly_met'];
 const BRIEF_RESULTS = ['cant_verify', 'met', 'not_applicable'];
+
+const START_HEADING_HEIGHT = 36;
+const START_LAYOUTS = [
+  { before: 12, firstSize: 20, padding: 15, restSize: 13.5 },
+  { before: 4, firstSize: 16, padding: 11, restSize: 12 },
+  { before: 4, firstSize: 16, padding: 11, restSize: 12, isBrief: true },
+];
 
 const RESULT_COLOURS = {
   gap: hex(0xb83a14),
@@ -22,18 +29,30 @@ const toSources = (evidence) => evidence.map((entry) => ({ source: EVIDENCE_SOUR
 const findDuty = (duties, id) => duties.find((duty) => duty.id === id);
 const describeParts = (parts, getName) => parts.map((part) => `${getName(part)}: ${RESULT_LABELS[part.result].toLowerCase()}${part.note ? `. ${part.note}` : ''}`);
 
-// The first fix stands out, with the next ones side by side below it.
+// The first fix stands out, with the next ones side by side below it. They use the roomiest layout
+// that fits on the cover. If none does, the next ones are left to the fix list.
 function writeStart(pdf, { duties, fixes }, labels) {
-  const describe = ({ change, dutyIds, effort, reason }, size) => [
+  const describe = ({ change, dutyIds, effort, reason }, size, isBrief) => [
     { text: change, heading: true, size },
-    { text: reason, colour: COLOURS.soft, size: 9.5, gap: 5 },
+    ...(isBrief ? [] : [{ text: reason, colour: COLOURS.soft, size: 9.5, gap: 5 }]),
     { text: `${capitalise(effort)} effort. ${listFixDuties(dutyIds, duties, labels)}`, colour: COLOURS.accent, size: 8.5, gap: 4 },
   ];
   const [first, ...rest] = fixes.slice(0, TOP_FIXES);
-  pdf.space(12);
+  const columns = rest.map(() => ['', 1]);
+  const plan = ({ before, firstSize, isBrief, padding, restSize }) => {
+    const panel = [[describe(first, firstSize)]];
+    const row = [rest.map((fix) => describe(fix, restSize, isBrief))];
+    const options = { rules: false, after: 0 };
+    const height = before + START_HEADING_HEIGHT + pdf.panelHeight(panel, { padding }) + (rest.length > 0 ? pdf.tableHeight(columns, row, options) : 0);
+    return { before, height, options, padding, panel, row };
+  };
+  const plans = START_LAYOUTS.map(plan);
+  const chosen = plans.find(({ height }) => height <= pdf.remaining);
+  const { before, options, padding, panel, row } = chosen ?? plans.at(-1);
+  pdf.space(before);
   pdf.text('Start here', { size: 23, heading: true, after: 8, keepWith: 120 });
-  pdf.panel([[describe(first, 20)]], { after: 4 });
-  if (rest.length > 0) pdf.table(rest.map(() => ['', 1]), [rest.map((fix) => describe(fix, 13.5))], { rules: false });
+  pdf.panel(panel, { padding, after: 0 });
+  if (rest.length > 0 && chosen) pdf.table(columns, row, options);
 }
 
 function writeCover(pdf, findings, labels) {
@@ -146,9 +165,9 @@ function writeTechnology(pdf, { technicalQuestions, technologies }, labels) {
     return;
   }
   pdf.text(TECHNOLOGY_NOTE);
-  pdf.table([['Technology', 1.6], ['Official documentation', 4], ['Not checked', 1.4]], technologies.map((entry) => [
+  pdf.table([['Technology', 1.6], ['Official documentation', 4.6], ['Not checked', 1.4]], technologies.map((entry) => [
     [{ text: entry.name, bold: true }, { text: `${capitalise(entry.version)}. ${entry.apps.map(labels.app).join(', ')}`, size: 8.5, colour: COLOURS.muted }],
-    describePages(entry).map((text, index) => ({ text, gap: index > 0 ? 2 : 0 })),
+    [...entry.pages.map(({ url }) => ({ text: shortenAddress(url), size: 8 })), { text: describeReading(entry), size: 8, colour: COLOURS.muted, gap: entry.pages.length > 0 ? 3 : 0 }],
     describeUnchecked(entry),
   ]));
   pdf.heading('Questions this raised', { level: 2 });

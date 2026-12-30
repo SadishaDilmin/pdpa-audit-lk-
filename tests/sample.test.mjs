@@ -142,6 +142,18 @@ test('a missing app, a leaked value and a stray file are reported', () => {
   for (const text of ['billing is not listed', 'found in ' + chat, 'findings.json', 'added outside pdpa-audit/: notes.txt', 'changed: patient-app/README.md']) assert.ok(problems.includes(text), text);
 });
 
+test('only the agreed line may be added to .gitignore', () => {
+  const product = createProduct();
+  save(product, createAudit());
+  for (const folder of ['.git', '.claude']) mkdirSync(path.join(product, folder), { recursive: true });
+  writeFileSync(path.join(product, '.git/config'), '');
+  writeFileSync(path.join(product, '.claude/settings.local.json'), '{}');
+  writeFileSync(path.join(product, '.gitignore'), 'pdpa-audit/\n');
+  assert.deepEqual(listProblems(product), []);
+  writeFileSync(path.join(product, '.gitignore'), 'pdpa-audit/\nclinic-web/\n');
+  assert.deepEqual(listProblems(product), ['added outside pdpa-audit/: .gitignore']);
+});
+
 test('the commands work and refuse to overwrite a folder', () => {
   const run = (script, ...args) => spawnSync(process.execPath, [fileURLToPath(new URL(`./sample-audit/${script}`, import.meta.url)), ...args], { encoding: 'utf8' });
   const product = path.join(root, 'cli');

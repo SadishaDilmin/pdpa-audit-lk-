@@ -4,7 +4,7 @@ import { formatDate } from './dates.mjs';
 import { DUTIES, ITEMISED_DUTIES, PROVISIONS } from './duties.mjs';
 import { capitalise, createLabels, groupDuties, RESULT_LABELS } from './labels.mjs';
 import { getReadiness } from './score.mjs';
-import { describeAudit, describeConfirmation, describeInstrument, describeLawCheck, describePages, describeReadiness, describeUnchecked, EVIDENCE_SOURCES, explainScore, FIXES_NOTE, getNotices, listOr, NOT_IN_FORCE_NOTE, OPEN_QUESTIONS_NOTE, RESULT_NOTES, ROLES, SCORE_NOTE, TECHNOLOGY_NOTE, TITLE, TOP_FIXES, TOPICS } from './wording.mjs';
+import { describeAudit, describeConfirmation, describeInstrument, describeLawCheck, describeReadiness, describeReading, describeUnchecked, EVIDENCE_SOURCES, explainScore, FIXES_NOTE, getNotices, listOr, NOT_IN_FORCE_NOTE, OPEN_QUESTIONS_NOTE, RESULT_NOTES, ROLES, SCORE_NOTE, shortenAddress, TECHNOLOGY_NOTE, TITLE, TOP_FIXES, TOPICS } from './wording.mjs';
 
 const RESULT_ORDER = Object.keys(RESULT_LABELS);
 const FONTS = [['Inter', 400, 'Inter-Regular'], ['Inter', 600, 'Inter-SemiBold'], ['Source Serif 4', 400, 'SourceSerif4-Regular'], ['JetBrains Mono', 400, 'JetBrainsMono-Regular']];
@@ -156,7 +156,7 @@ ${scope.activities.length > 0 && table(['Processing activity', 'Role of the owne
 function renderTechnology({ technicalQuestions, technologies }, { labels }) {
   if (technologies.length === 0) return section('technology', 'Technology', 'No technology that handles personal data was recorded.');
   return section('technology', 'Technology', TECHNOLOGY_NOTE, html`
-${table(['Technology', 'Version', 'Apps', 'Official documentation', 'Not checked'], technologies.map((entry) => [entry.name, entry.version, entry.apps.map(labels.app).join(', '), bullets(describePages(entry)), describeUnchecked(entry)]))}
+${table(['Technology', 'Version', 'Apps', 'Official documentation', 'Not checked'], technologies.map((entry) => [entry.name, entry.version, entry.apps.map(labels.app).join(', '), html`${entry.pages.length > 0 && bullets(entry.pages.map(({ title, url }) => html`${title}<br><small>${shortenAddress(url)}</small>`))}<small>${describeReading(entry)}</small>`, describeUnchecked(entry)]))}
 <h3>Questions this raised</h3>${technicalQuestions.length > 0 ? html`<ul class="questions">${technicalQuestions.map((entry) => html`<li><p><span class="id">${entry.questionId}</span>${entry.question}</p><p class="small">${entry.technology}, ${TOPICS[entry.topic].toLowerCase()}. ${entry.reason}</p><p class="tags">${entry.dutyIds.map((id) => dutyLink(id))}</p></li>`)}</ul>` : html`<p>None.</p>`}`);
 }
 

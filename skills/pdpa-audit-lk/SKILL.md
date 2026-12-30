@@ -150,7 +150,7 @@ Using "Scope and role" in [references/duties.md](references/duties.md):
 2. List the product's processing activities.
 3. For each, record whether the owner is a controller, joint controller, processor or sub-processor, and why.
 
-Code rarely settles these. Ask the Part A questions in [assets/questionnaire.md](assets/questionnaire.md).
+Code rarely settles these. Ask the Part A questions in [assets/questionnaire.md](assets/questionnaire.md), in small groups as it describes.
 
 ## Step 5: Map the data
 
@@ -183,9 +183,9 @@ First gather evidence from code and documents. For Expo, React Native and Supaba
 
 If you find a serious exposure, such as a leaked key or open health data, tell the user at once instead of waiting for the report. Say what you have not confirmed, such as whether the code is in use or live.
 
-Then ask the Part B questions in [assets/questionnaire.md](assets/questionnaire.md) that the evidence leaves open, following its instructions, together with the technical questions from step 5. For each technical question, say briefly what in the code or documentation raised it. Accept "don't know" as an answer. It leads to Can't verify.
+Then ask the Part B questions in [assets/questionnaire.md](assets/questionnaire.md) that the evidence leaves open, following its instructions, together with the technical questions from step 5. Ask a small group at a time, never the whole list at once. For each technical question, say briefly what in the code or documentation raised it. Accept "don't know" as an answer. It leads to Can't verify.
 
-A general reply, such as "same as before", answers only the questions that were asked before. If some were new or asked for more detail, list those once more and ask for an answer to each. If they stay unanswered, continue and record them in `openQuestions`.
+A general reply, such as "I don't know any", answers only the group it replies to. Ask the next group. "Same as before" answers only the questions that were asked before. If some were new or asked for more detail, list those once more and ask for an answer to each. If they stay unanswered, continue and record them in `openQuestions`.
 
 ### Results
 

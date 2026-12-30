@@ -46,11 +46,12 @@ export const TOPICS = {
   maintenance: 'Security support',
 };
 
-// The pages read for a technology, one per entry, or why there are none.
-export const describePages = ({ note, pages }) => [
-  ...pages.map(({ checkedOn, title, url }) => `${title}, ${url}, read on ${formatDate(checkedOn)}`),
-  ...(note ? [note] : []),
-];
+// When the pages for a technology were read, and anything that limited the check.
+export const describeReading = ({ note, pages }) => {
+  const dates = [...new Set(pages.map(({ checkedOn }) => formatDate(checkedOn)))];
+  return [dates.length > 0 && `Read on ${dates.join(' and ')}.`, note].filter(Boolean).join(' ');
+};
+export const shortenAddress = (url) => url.replace(/^https:\/\/|\/$/g, '');
 export const describeUnchecked = ({ pages, topicsNotChecked }) => (pages.length === 0 ? 'All topics' : listOr(topicsNotChecked.map((topic) => TOPICS[topic]), 'None'));
 
 const LAW_CHECK_MAX_AGE_DAYS = 30;
